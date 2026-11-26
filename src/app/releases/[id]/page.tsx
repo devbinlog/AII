@@ -382,7 +382,11 @@ export default async function ReleaseDetailPage({ params }: PageProps) {
                       </span>
                     )}
                   </div>
-                  <h3 className="font-semibold mb-2">{linkedCampaign.title}</h3>
+                  <h3 className="font-semibold mb-2">
+                    <Link href={`/campaigns/${linkedCampaign.slug}`} className="hover:underline underline-offset-4">
+                      {linkedCampaign.title}
+                    </Link>
+                  </h3>
                   {linkedCampaign.branding.tagline && (
                     <p className="text-sm italic text-[var(--color-accent)] mb-3">
                       &ldquo;{linkedCampaign.branding.tagline}&rdquo;
@@ -405,13 +409,13 @@ export default async function ReleaseDetailPage({ params }: PageProps) {
                       <span className="text-[var(--color-fg-subtle)] ml-1.5">artworks</span>
                     </div>
                   </div>
-                  <div className="mt-4 pt-3 border-t border-[var(--color-border)]">
-                    <span
-                      className="text-xs text-[var(--color-fg-subtle)] italic"
-                      title="Campaign experience — coming in Phase 2"
-                    >
-                      Campaign experience — Phase 2
-                    </span>
+                  <div className="mt-4 pt-3 border-t border-[var(--color-border)] flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                    <Link href={`/campaigns/${linkedCampaign.slug}`} className="font-medium underline underline-offset-4" aria-label={`Open campaign ${linkedCampaign.title}`}>
+                      {linkedCampaign.status === "active" ? "Join campaign →" : "View campaign →"}
+                    </Link>
+                    <Link href={`/campaigns/${linkedCampaign.slug}/gallery`} className="text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]">
+                      Fan gallery
+                    </Link>
                   </div>
                 </div>
               )}

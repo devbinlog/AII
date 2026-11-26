@@ -208,9 +208,10 @@ test.describe("Release Detail — Moonwave EP", () => {
     await expect(playBtn).toHaveCount(0);
   });
 
-  test("campaign entry is marked as Phase 2", async ({ page }) => {
-    const phase2Texts = page.getByText(/Phase 2/, { exact: false });
-    await expect(phase2Texts.first()).toBeVisible();
+  // WS-09: the campaign card is a real entry point (it was a "Phase 2" placeholder).
+  test("campaign entry links to the campaign", async ({ page }) => {
+    const entry = page.getByRole("link", { name: "Open campaign Moonwave Fan Artwork" });
+    await expect(entry).toHaveAttribute("href", "/campaigns/moonwave-fan-artwork");
   });
 
   test("navigates back to explore", async ({ page }) => {
@@ -248,9 +249,10 @@ test.describe("Full navigation flow", () => {
     await expect(page).toHaveURL("/releases/rel_001");
     await expect(page.getByRole("heading", { name: /MOONWAVE EP/i })).toBeVisible();
 
-    // 5. Verify Campaign Preview is shown but clearly marked as Phase 2 (not yet linked)
-    await expect(page.getByText("Moonwave Fan Artwork")).toBeVisible();
-    await expect(page.getByText(/Phase 2/, { exact: false }).first()).toBeVisible();
+    // 5. Campaign preview is shown and leads to the campaign (WS-09)
+    await expect(page.getByText("Moonwave Fan Artwork").first()).toBeVisible();
+    await page.getByRole("link", { name: "Open campaign Moonwave Fan Artwork" }).click();
+    await expect(page).toHaveURL("/campaigns/moonwave-fan-artwork");
   });
 });
 

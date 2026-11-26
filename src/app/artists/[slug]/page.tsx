@@ -453,7 +453,11 @@ export default async function ArtistProfilePage({ params }: PageProps) {
                           </span>
                         )}
                       </div>
-                      <h3 className="font-semibold">{campaign.title}</h3>
+                      <h3 className="font-semibold">
+                        <Link href={`/campaigns/${campaign.slug}`} className="hover:underline underline-offset-4">
+                          {campaign.title}
+                        </Link>
+                      </h3>
                     </div>
                   </div>
 
@@ -482,10 +486,13 @@ export default async function ArtistProfilePage({ params }: PageProps) {
                     </div>
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-[var(--color-border)]">
-                    <span className="text-xs text-[var(--color-fg-subtle)] italic">
-                      Campaign experience — Phase 2
-                    </span>
+                  <div className="mt-4 pt-3 border-t border-[var(--color-border)] flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                    <Link href={`/campaigns/${campaign.slug}`} className="font-medium underline underline-offset-4" aria-label={`Open campaign ${campaign.title}`}>
+                      {campaign.status === "active" ? "Join campaign →" : "View campaign →"}
+                    </Link>
+                    <Link href={`/campaigns/${campaign.slug}/gallery`} className="text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]">
+                      Fan gallery
+                    </Link>
                   </div>
                 </div>
               ))}

@@ -8,12 +8,14 @@ import { getRepository } from "@/lib/repository";
 import { isPublicCampaign } from "@/lib/public-visibility";
 import { formatCount } from "@/lib/utils/format";
 import { ArtworkGrid } from "./_components/artwork-grid";
+import { isListedArtwork } from "@/lib/auth/artwork-access";
+import type { ArtworkGallerySort } from "@/types";
 
 const PAGE_SIZE = 12;
 
 interface PageProps {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; sort?: string }>;
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -29,25 +31,26 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function CampaignGalleryPage({ params, searchParams }: PageProps) {
   const { slug } = await params;
-  const { page: pageParam } = await searchParams;
+  const { page: pageParam, sort: sortParam } = await searchParams;
   const page = Math.max(1, parseInt(pageParam ?? "1", 10) || 1);
+  const sort: ArtworkGallerySort = sortParam === "top" ? "top" : "recent";
+  const pageHref = (p: number) => `/campaigns/${slug}/gallery?${sort === "top" ? "sort=top&" : ""}page=${p}`;
 
   const repo = getRepository();
 
   const campaign = await repo.campaign.findBySlug(slug);
   if (!campaign || !isPublicCampaign(campaign)) notFound();
 
+  // The repository returns only published + public artworks (and counts only those).
   const artworkResult = await repo.artwork.listByCampaign(campaign.id, {
     page,
     pageSize: PAGE_SIZE,
+    sort,
   });
-
-  // Filter: only published + public artworks
-  const allArtworks = artworkResult.artworks.filter(
-    (a) => a.status === "published" && a.permission === "public"
-  );
-  const total = allArtworks.length;
-  const totalPages = Math.max(1, Math.ceil(artworkResult.total / PAGE_SIZE));
+  // Defence in depth: never render anything that is not listed, whatever the adapter.
+  const allArtworks = artworkResult.artworks.filter(isListedArtwork);
+  const total = artworkResult.total;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const isActive = campaign.status === "active";
   const accentColor = campaign.branding.primaryColor;
@@ -224,12 +227,25 @@ export default async function CampaignGalleryPage({ params, searchParams }: Page
               </span>{" "}
               public artworks
             </p>
-            <p
-              className="text-xs font-mono"
-              style={{ color: "var(--color-neutral-400)" }}
-            >
-              Newest first
-            </p>
+            <nav aria-label="Sort artworks" className="flex items-center gap-1 text-xs font-mono">
+              {([
+                ["recent", "Newest", `/campaigns/${campaign.slug}/gallery`],
+                ["top", "Most liked", `/campaigns/${campaign.slug}/gallery?sort=top`],
+              ] as const).map(([key, label, href]) => (
+                <Link
+                  key={key}
+                  href={href}
+                  aria-current={sort === key ? "page" : undefined}
+                  className="px-2.5 py-1 border transition-colors"
+                  style={{
+                    borderColor: sort === key ? "var(--color-neutral-50)" : "var(--color-neutral-800)",
+                    color: sort === key ? "var(--color-neutral-50)" : "var(--color-neutral-400)",
+                  }}
+                >
+                  {label}
+                </Link>
+              ))}
+            </nav>
           </div>
         )}
 
@@ -245,7 +261,7 @@ export default async function CampaignGalleryPage({ params, searchParams }: Page
           >
             {page > 1 ? (
               <Link
-                href={`/campaigns/${campaign.slug}/gallery?page=${page - 1}`}
+                href={pageHref(page - 1)}
                 className="flex items-center gap-2 px-4 py-2 border text-sm transition-all hover:opacity-70"
                 style={{
                   borderColor: "var(--color-neutral-700)",
@@ -298,7 +314,7 @@ export default async function CampaignGalleryPage({ params, searchParams }: Page
 
             {page < totalPages ? (
               <Link
-                href={`/campaigns/${campaign.slug}/gallery?page=${page + 1}`}
+                href={pageHref(page + 1)}
                 className="flex items-center gap-2 px-4 py-2 border text-sm transition-all hover:opacity-70"
                 style={{
                   borderColor: "var(--color-neutral-700)",

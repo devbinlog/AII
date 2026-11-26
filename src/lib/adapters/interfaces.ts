@@ -20,6 +20,7 @@ import type {
   ExperienceVersion,
   FanArtwork,
   MediaAsset,
+  ArtworkGallerySort,
   PaginationQuery,
   Release,
   Scene,
@@ -130,7 +131,11 @@ export interface CampaignRepository {
 
 export interface ArtworkRepository {
   findById(id: string): Promise<FanArtwork | null>;
-  listByCampaign(campaignId: string, query: PaginationQuery): Promise<{ artworks: FanArtwork[]; total: number }>;
+  /**
+   * Gallery listing: ONLY artworks that are published AND public (never private,
+   * unlisted, draft, flagged or removed). Ranking ("top") uses the same set.
+   */
+  listByCampaign(campaignId: string, query: PaginationQuery & { sort?: ArtworkGallerySort }): Promise<{ artworks: FanArtwork[]; total: number }>;
   listByUser(userId: string, query: PaginationQuery): Promise<{ artworks: FanArtwork[]; total: number }>;
   listBySession(sessionToken: string): Promise<FanArtwork[]>;
   create(data: {

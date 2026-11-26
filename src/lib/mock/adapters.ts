@@ -64,6 +64,7 @@ import type {
   SceneRepository,
   StageLayoutRepository,
 } from "../adapters/interfaces";
+import { isListedArtwork } from "@/lib/auth/artwork-access";
 import { STAGE_SCHEMA_VERSION, type StageLayout, type StageLayoutVersion, type StagePublication } from "@/lib/stage/types";
 import {
   MOCK_ARTISTS,
@@ -663,9 +664,11 @@ const mockArtwork: ArtworkRepository = {
   },
 
   async listByCampaign(campaignId, query) {
-    const items = store.artworks.filter(
-      (a) => a.campaignId === campaignId && a.status === "published"
-    );
+    // Visibility is enforced here, before pagination, so totals and pages only
+    // ever count listed artworks and callers cannot receive private ones.
+    const listed = store.artworks.filter((a) => a.campaignId === campaignId && isListedArtwork(a));
+    const newest = (a: FanArtwork, b: FanArtwork) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
+    const items = [...listed].sort(query.sort === "top" ? (a, b) => b.likeCount - a.likeCount || newest(a, b) : newest);
     const { items: artworks, total } = paginate(items, query);
     return { artworks, total };
   },

@@ -52,6 +52,9 @@ export interface PaginationQuery {
   cursor?: string;
 }
 
+/** Campaign gallery order: newest first (default) or most liked first. */
+export type ArtworkGallerySort = "recent" | "top";
+
 // ============================================================
 // Auth
 // ============================================================

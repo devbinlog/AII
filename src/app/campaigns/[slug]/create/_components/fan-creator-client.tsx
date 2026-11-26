@@ -13,6 +13,8 @@ import { simulateAudioFrame } from "@/lib/engine/audio/mock-frame";
 import { exportToPng } from "@/lib/export/png-export";
 import { ParameterEditor } from "./parameter-editor";
 import type {
+  ArtworkPermission,
+  ArtworkStatus,
   Campaign,
   EditableParameter,
   Experience,
@@ -31,6 +33,16 @@ interface FanCreatorClientProps {
   editableParameters: EditableParameter[];
   isLoggedIn: boolean;
   campaignSlug: string;
+  /** A saved artwork of the signed-in fan, reopened for editing (verified on the server). */
+  initialArtwork?: {
+    id: string;
+    title: string;
+    paramValues: Record<string, unknown>;
+    status: ArtworkStatus;
+    permission: ArtworkPermission;
+  } | null;
+  /** ?artworkId= was given but cannot be edited here (not yours, other campaign, hidden…). */
+  resumeUnavailable?: boolean;
 }
 
 type ParamValues = Record<string, unknown>;
@@ -54,9 +66,12 @@ interface SavedArtwork {
 // LocalStorage key
 // ============================================================
 
-function getDraftKey(slug: string): string {
-  return `aii_draft_${slug}`;
+/** Local autosave: one slot per campaign for new work, one per saved artwork. */
+function getDraftKey(slug: string, artworkId?: string | null): string {
+  return artworkId ? `aii_draft_${slug}_${artworkId}` : `aii_draft_${slug}`;
 }
+
+type PublishVisibility = Extract<ArtworkPermission, "public" | "unlisted">;
 
 interface DraftData {
   title: string;
@@ -158,6 +173,8 @@ export function FanCreatorClient({
   editableParameters,
   isLoggedIn,
   campaignSlug,
+  initialArtwork = null,
+  resumeUnavailable = false,
 }: FanCreatorClientProps) {
   // ── State ────────────────────────────────────────────────────
   const [paramValues, setParamValues] = useState<ParamValues>(() => {
@@ -165,12 +182,26 @@ export function FanCreatorClient({
     for (const p of editableParameters) {
       defaults[p.id] = p.defaultValue;
     }
-    return defaults;
+    return initialArtwork ? { ...defaults, ...initialArtwork.paramValues } : defaults;
   });
 
   const [title, setTitle] = useState<string>(
-    `${experience.title} — My Artwork`
+    initialArtwork?.title ?? `${experience.title} — My Artwork`
   );
+
+  // Server-side save state. Saving twice updates the same artwork instead of
+  // creating duplicates; reopening a saved artwork continues it.
+  const [savedArtworkId, setSavedArtworkId] = useState<string | null>(initialArtwork?.id ?? null);
+  const [savedStatus, setSavedStatus] = useState<ArtworkStatus | null>(initialArtwork?.status ?? null);
+  const [visibility, setVisibility] = useState<PublishVisibility>(
+    initialArtwork?.permission === "unlisted" ? "unlisted" : "public"
+  );
+  const snapshotOf = (t: string, v: ParamValues) => JSON.stringify([t.trim(), Object.entries(v).sort(([a], [b]) => a.localeCompare(b))]);
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(() =>
+    initialArtwork ? snapshotOf(initialArtwork.title, { ...Object.fromEntries(editableParameters.map((p) => [p.id, p.defaultValue])), ...initialArtwork.paramValues }) : null
+  );
+  const hasUnsavedChanges = savedSnapshot === null || savedSnapshot !== snapshotOf(title, paramValues);
+  const draftKey = getDraftKey(campaignSlug, savedArtworkId);
   const [isPlaying, setIsPlaying] = useState(false);
   const [snapshot, setSnapshot] = useState<RuntimeSnapshot>({
     status: "idle",
@@ -267,7 +298,7 @@ export function FanCreatorClient({
   // ── Restore draft from localStorage ─────────────────────────
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(getDraftKey(campaignSlug));
+      const raw = localStorage.getItem(draftKey);
       if (raw) {
         const draft = JSON.parse(raw) as DraftData;
         if (draft.paramValues) setParamValues(draft.paramValues);
@@ -308,7 +339,7 @@ export function FanCreatorClient({
           paramValues,
           captureFrameMs: runtimeRef.current?.getSnapshot().elapsedMs ?? 0,
         };
-        localStorage.setItem(getDraftKey(campaignSlug), JSON.stringify(draft));
+        localStorage.setItem(draftKey, JSON.stringify(draft));
       } catch {
         // localStorage may not be available (private mode, storage full, etc.)
       }
@@ -439,6 +470,52 @@ export function FanCreatorClient({
     };
   }
 
+  /**
+   * Creates the artwork on first save, then updates the same artwork.
+   * Returns its id, or null after reporting the failure.
+   */
+  async function persist(): Promise<string | null> {
+    const snapshot = snapshotOf(title, paramValues);
+    const customization = buildCustomization();
+    const res = savedArtworkId
+      ? await fetch(`/api/artworks/${savedArtworkId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ title, customization }),
+        })
+      : await fetch("/api/artworks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            campaignId: campaign.id,
+            experienceVersionId: experienceVersion.id,
+            title,
+            customization,
+          }),
+        });
+    const data = (await res.json().catch(() => ({ ok: false }))) as {
+      ok: boolean;
+      artwork?: { id: string; status: ArtworkStatus };
+      error?: { message?: string };
+    };
+    if (!data.ok || !data.artwork) {
+      setSaveResult({ ok: false, message: data.error?.message ?? "Save failed" });
+      return null;
+    }
+    try {
+      // The server copy is now the source of truth; drop the local autosave.
+      localStorage.removeItem(draftKey);
+    } catch {
+      // storage unavailable
+    }
+    setSavedArtworkId(data.artwork.id);
+    setSavedStatus(data.artwork.status);
+    setSavedSnapshot(snapshot);
+    return data.artwork.id;
+  }
+
   const handleSaveDraft = useCallback(async () => {
     if (!isLoggedIn) {
       setSaveResult({ ok: false, message: "Save requires login" });
@@ -447,47 +524,22 @@ export function FanCreatorClient({
     setIsSaving(true);
     setSaveResult(null);
     try {
-      const res = await fetch("/api/artworks", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          campaignId: campaign.id,
-          experienceVersionId: experienceVersion.id,
-          title,
-          customization: buildCustomization(),
-          status: "draft",
-        }),
-      });
-      const data = (await res.json()) as {
-        ok: boolean;
-        artwork?: { id: string };
-        error?: { message: string };
-      };
-      if (data.ok && data.artwork) {
+      const wasSaved = savedArtworkId !== null;
+      const id = await persist();
+      if (id) {
         setSaveResult({
           ok: true,
-          message: "Draft saved!",
-          artwork: { id: data.artwork.id },
-        });
-        // Clear localStorage draft on successful save
-        localStorage.removeItem(getDraftKey(campaignSlug));
-      } else {
-        setSaveResult({
-          ok: false,
-          message: data.error?.message ?? "Save failed",
+          message: wasSaved ? "Changes saved" : "Draft saved — only you can see it",
+          artwork: { id },
         });
       }
-    } catch (err) {
-      setSaveResult({
-        ok: false,
-        message: err instanceof Error ? err.message : "Network error",
-      });
+    } catch {
+      setSaveResult({ ok: false, message: "Network error — your edits are kept on this device" });
     } finally {
       setIsSaving(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoggedIn, campaign.id, experienceVersion.id, title, paramValues]);
+  }, [isLoggedIn, campaign.id, experienceVersion.id, title, paramValues, savedArtworkId]);
 
   const handlePublish = useCallback(async () => {
     if (!isLoggedIn) {
@@ -497,66 +549,37 @@ export function FanCreatorClient({
     setIsSaving(true);
     setSaveResult(null);
     try {
-      // Step 1: Create artwork
-      const createRes = await fetch("/api/artworks", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          campaignId: campaign.id,
-          experienceVersionId: experienceVersion.id,
-          title,
-          customization: buildCustomization(),
-        }),
-      });
-      const createData = (await createRes.json()) as {
-        ok: boolean;
-        artwork?: { id: string };
-        error?: { message: string };
-      };
-      if (!createData.ok || !createData.artwork) {
-        setSaveResult({
-          ok: false,
-          message: createData.error?.message ?? "Create failed",
-        });
-        return;
-      }
-
-      // Step 2: Publish
-      const patchRes = await fetch(`/api/artworks/${createData.artwork.id}`, {
+      // Save pending edits first (creating the artwork if needed), then publish it.
+      const id = hasUnsavedChanges || !savedArtworkId ? await persist() : savedArtworkId;
+      if (!id) return;
+      const patchRes = await fetch(`/api/artworks/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ status: "published", permission: "public" }),
+        body: JSON.stringify({ status: "published", permission: visibility }),
       });
-      const patchData = (await patchRes.json()) as {
+      const patchData = (await patchRes.json().catch(() => ({ ok: false }))) as {
         ok: boolean;
-        artwork?: { id: string };
-        error?: { message: string };
+        artwork?: { id: string; status: ArtworkStatus };
+        error?: { message?: string };
       };
       if (patchData.ok && patchData.artwork) {
+        setSavedStatus(patchData.artwork.status);
         setSaveResult({
           ok: true,
-          message: "Published!",
+          message: visibility === "public" ? "Published to the gallery" : "Published — anyone with the link can view it",
           artwork: { id: patchData.artwork.id },
         });
-        localStorage.removeItem(getDraftKey(campaignSlug));
       } else {
-        setSaveResult({
-          ok: false,
-          message: patchData.error?.message ?? "Publish failed",
-        });
+        setSaveResult({ ok: false, message: patchData.error?.message ?? "Publish failed" });
       }
-    } catch (err) {
-      setSaveResult({
-        ok: false,
-        message: err instanceof Error ? err.message : "Network error",
-      });
+    } catch {
+      setSaveResult({ ok: false, message: "Network error — your edits are kept on this device" });
     } finally {
       setIsSaving(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoggedIn, campaign.id, experienceVersion.id, title, paramValues]);
+  }, [isLoggedIn, campaign.id, experienceVersion.id, title, paramValues, savedArtworkId, hasUnsavedChanges, visibility]);
 
   const handleExportPng = useCallback(async () => {
     const rt = runtimeRef.current;
@@ -807,13 +830,54 @@ export function FanCreatorClient({
                   border: `1px solid ${saveResult.ok ? "#4ade8040" : "var(--color-accent)40"}`,
                 }}
               >
-                {saveResult.message}
+                <span role={saveResult.ok ? "status" : "alert"}>{saveResult.message}</span>
                 {saveResult.ok && saveResult.artwork && (
-                  <span style={{ color: "var(--color-neutral-400)" }}>
-                    {" "}· artwork/{saveResult.artwork.id}
+                  <span className="mt-1 flex flex-wrap gap-3">
+                    <a href={`/artworks/${saveResult.artwork.id}`} className="underline underline-offset-2" style={{ color: "var(--color-neutral-50)" }}>
+                      View artwork
+                    </a>
+                    <a href="/me/artworks" className="underline underline-offset-2" style={{ color: "var(--color-neutral-400)" }}>
+                      My artworks
+                    </a>
                   </span>
                 )}
               </div>
+            )}
+
+            {resumeUnavailable && (
+              <p role="alert" className="mb-3 text-xs" style={{ color: "var(--color-accent)" }}>
+                That artwork can’t be edited here, so you are starting a new one.
+              </p>
+            )}
+
+            {isLoggedIn && (
+              <p aria-live="polite" data-save-state={hasUnsavedChanges ? "unsaved" : "saved"} className="mb-3 text-xs font-mono" style={{ color: "var(--color-neutral-400)" }}>
+                {savedArtworkId === null
+                  ? "Not saved yet — edits are kept on this device"
+                  : hasUnsavedChanges
+                    ? "Unsaved changes — kept on this device until you save"
+                    : savedStatus === "published"
+                      ? "Saved · published"
+                      : "Saved · private draft"}
+              </p>
+            )}
+
+            {isLoggedIn && (
+              <fieldset className="mb-3">
+                <legend className="mb-1 text-xs" style={{ color: "var(--color-neutral-400)" }}>
+                  When you publish
+                </legend>
+                <div className="flex flex-col gap-1 text-xs" style={{ color: "var(--color-neutral-200)" }}>
+                  <label className="flex items-center gap-2">
+                    <input type="radio" name="artwork-visibility" value="public" checked={visibility === "public"} onChange={() => setVisibility("public")} />
+                    Public — shown in the campaign gallery
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input type="radio" name="artwork-visibility" value="unlisted" checked={visibility === "unlisted"} onChange={() => setVisibility("unlisted")} />
+                    Unlisted — only people with the link
+                  </label>
+                </div>
+              </fieldset>
             )}
 
             {/* Guest notice */}
@@ -837,7 +901,7 @@ export function FanCreatorClient({
                   border: "1px solid var(--color-neutral-700)",
                 }}
               >
-                {isSaving ? "Saving..." : "Save Draft"}
+                {isSaving ? "Saving..." : savedArtworkId ? "Save changes" : "Save Draft"}
               </button>
               <button
                 onClick={() => void handlePublish()}

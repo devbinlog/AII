@@ -277,7 +277,8 @@ function ArtworkCard({ artwork, campaignSlug, onVisibilityChange, onDelete, isPe
           {/* Edit (re-enter creator) */}
           {campaignSlug && (
             <Link
-              href={`/campaigns/${campaignSlug}/create`}
+              href={`/campaigns/${campaignSlug}/create?artworkId=${artwork.id}`}
+              aria-label={`Edit ${artwork.title}`}
               className="flex-1 text-center text-xs font-medium py-2 rounded transition-colors"
               style={{ backgroundColor: "var(--color-neutral-800)", color: "var(--color-neutral-200)" }}
             >

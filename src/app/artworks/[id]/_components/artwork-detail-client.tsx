@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import type { ArtworkPermission } from "@/types";
+import type { ArtworkPermission, ArtworkStatus } from "@/types";
 
 interface ArtworkDetailClientProps {
   artworkId: string;
@@ -14,6 +14,8 @@ interface ArtworkDetailClientProps {
   isAuthenticated: boolean;
   campaignSlug: string;
   artworkTitle: string;
+  /** Current status; owners of an unpublished artwork get a Publish control. */
+  status?: ArtworkStatus;
 }
 
 type PermissionOption = ArtworkPermission;
@@ -27,8 +29,30 @@ export function ArtworkDetailClient({
   isAuthenticated,
   campaignSlug,
   artworkTitle,
+  status: initialStatus = "published",
 }: ArtworkDetailClientProps) {
   const router = useRouter();
+  const [status, setStatus] = useState<ArtworkStatus>(initialStatus);
+  const [isPublishing, startPublishTransition] = useTransition();
+
+  // Publish an unpublished artwork (server re-checks ownership and moderation locks).
+  const handlePublish = () => {
+    if (!isOwner) return;
+    startPublishTransition(async () => {
+      const res = await fetch(`/api/artworks/${artworkId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ status: "published" }),
+      });
+      if (res.ok) {
+        setStatus("published");
+        router.refresh();
+      } else {
+        setError("Failed to publish artwork");
+      }
+    });
+  };
 
   const [likeCount, setLikeCount] = useState(initialLikeCount);
   const [isLiked, setIsLiked] = useState(initialIsLiked);
@@ -210,6 +234,27 @@ export function ArtworkDetailClient({
       {isOwner && (
         <div className="border border-[var(--color-border)] p-4 space-y-4">
           <p className="caption-label text-[var(--color-fg-subtle)]">Owner Controls</p>
+
+          {(status === "draft" || status === "saved") && (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-xs text-[var(--color-fg-muted)]">
+                Not published.{" "}
+                {permission === "public"
+                  ? "Publishing adds it to the campaign gallery."
+                  : permission === "unlisted"
+                    ? "Publishing keeps it out of the gallery; people with the link can view it."
+                    : "It stays private until you also change the visibility."}
+              </p>
+              <Button size="sm" onClick={handlePublish} disabled={isPublishing}>
+                {isPublishing ? "Publishing..." : "Publish"}
+              </Button>
+            </div>
+          )}
+          {status === "flagged" && (
+            <p role="note" className="text-xs text-[var(--color-accent)]">
+              This artwork was reported and is hidden from everyone else until it is reviewed.
+            </p>
+          )}
 
           {/* Visibility */}
           <div>

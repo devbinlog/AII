@@ -871,11 +871,11 @@ export function FanCreatorClient({
                 </legend>
                 <div className="flex flex-col gap-1 text-xs" style={{ color: "var(--color-neutral-200)" }}>
                   <label className="flex items-center gap-2">
-                    <input type="radio" name="artwork-visibility" value="public" checked={visibility === "public"} onChange={() => setVisibility("public")} />
+                    <input type="radio" style={{ accentColor: "var(--color-accent)" }} name="artwork-visibility" value="public" checked={visibility === "public"} onChange={() => setVisibility("public")} />
                     Public — shown in the campaign gallery
                   </label>
                   <label className="flex items-center gap-2">
-                    <input type="radio" name="artwork-visibility" value="unlisted" checked={visibility === "unlisted"} onChange={() => setVisibility("unlisted")} />
+                    <input type="radio" style={{ accentColor: "var(--color-accent)" }} name="artwork-visibility" value="unlisted" checked={visibility === "unlisted"} onChange={() => setVisibility("unlisted")} />
                     Unlisted — only people with the link
                   </label>
                 </div>

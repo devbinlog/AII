@@ -5,9 +5,12 @@
 import type {
   ArtworkPermission,
   ArtworkStatus,
+  Experience,
+  ExperienceVersion,
   FanArtwork,
   Session,
 } from "@/types";
+import { validateCustomization, validateImageUrl } from "@/lib/fan/artwork-input";
 
 export const ARTWORK_PERMISSIONS: readonly ArtworkPermission[] = ["public", "unlisted", "private"];
 export const ARTWORK_STATUSES: readonly ArtworkStatus[] = ["draft", "saved", "published", "flagged", "removed"];
@@ -31,11 +34,23 @@ export function isSessionValid(session: Session | null): session is Session {
   return session !== null && new Date(session.expiresAt) >= new Date();
 }
 
-/** Whether the artwork may be shown to this viewer (null = anonymous). */
+/**
+ * Whether the artwork may be shown to this viewer (null = anonymous).
+ * - removed: nobody
+ * - flagged (hidden pending moderation): only its creator and platform admins
+ * - private: only its creator
+ * - unlisted / public: anyone who has the URL (unlisted is kept out of lists only)
+ */
 export function canViewArtwork(artwork: FanArtwork, session: Session | null): boolean {
   if (artwork.status === "removed") return false;
+  if (artwork.status === "flagged") return isArtworkOwner(artwork, session) || isPlatformAdmin(session);
   if (artwork.permission === "private") return isArtworkOwner(artwork, session);
   return true;
+}
+
+/** Listed in galleries and rankings: published and public, nothing else. */
+export function isListedArtwork(artwork: FanArtwork): boolean {
+  return artwork.status === "published" && artwork.permission === "public";
 }
 
 export function canEditArtwork(artwork: FanArtwork, session: Session | null): boolean {
@@ -59,7 +74,9 @@ export type ArtworkUpdateResult =
 export function validateArtworkUpdate(
   body: unknown,
   artwork: FanArtwork,
-  session: Session
+  session: Session,
+  /** The version the artwork was made on; required to accept a customization change. */
+  context?: { version: ExperienceVersion | null; experience: Experience | null }
 ): ArtworkUpdateResult {
   const invalid = (message: string): ArtworkUpdateResult => ({ ok: false, status: 400, code: "INVALID_INPUT", message });
 
@@ -77,10 +94,9 @@ export function validateArtworkUpdate(
   }
 
   if ("imageUrl" in input) {
-    if (input.imageUrl !== null && typeof input.imageUrl !== "string") {
-      return invalid("imageUrl must be a string or null");
-    }
-    update.imageUrl = input.imageUrl;
+    const image = validateImageUrl(input.imageUrl);
+    if (!image.ok) return invalid(image.message);
+    update.imageUrl = image.value;
   }
 
   if ("permission" in input) {
@@ -107,10 +123,13 @@ export function validateArtworkUpdate(
   }
 
   if ("customization" in input) {
-    if (typeof input.customization !== "object" || input.customization === null || Array.isArray(input.customization)) {
-      return invalid("customization must be an object");
+    // Values are checked against the artwork's own version; it never moves to another one.
+    if (!context?.version || context.version.id !== artwork.experienceVersionId) {
+      return invalid("The experience version of this artwork is no longer available");
     }
-    update.customization = input.customization as FanArtwork["customization"];
+    const customization = validateCustomization(input.customization, context.version, context.experience);
+    if (!customization.ok) return invalid(customization.message);
+    update.customization = customization.value;
   }
 
   return { ok: true, update };

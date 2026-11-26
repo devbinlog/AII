@@ -6,6 +6,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { getRepository } from "@/lib/repository";
 import { getSession } from "@/lib/auth/session";
+import { canViewArtwork } from "@/lib/auth/artwork-access";
 import { Badge } from "@/components/ui/badge";
 import { formatCount, formatDate } from "@/lib/utils/format";
 import { ArtworkDetailClient } from "./_components/artwork-detail-client";
@@ -90,16 +91,10 @@ export default async function ArtworkDetailPage({ params }: PageProps) {
 
   const artwork = await repo.artwork.findById(id);
 
-  // 404: not found or removed
-  if (!artwork || artwork.status === "removed") {
+  // Same rule as the API (canViewArtwork): removed → nobody; flagged → creator
+  // and platform admins; private → creator. Everyone else gets a plain 404.
+  if (!artwork || !canViewArtwork(artwork, session)) {
     notFound();
-  }
-
-  // Private artwork: only owner can view
-  if (artwork.permission === "private") {
-    if (!session || artwork.creatorId === null || session.userId !== artwork.creatorId) {
-      notFound();
-    }
   }
 
   const [campaign, creator] = await Promise.all([
@@ -219,6 +214,7 @@ export default async function ArtworkDetailPage({ params }: PageProps) {
               isAuthenticated={isAuthenticated}
               campaignSlug={campaign?.slug ?? ""}
               artworkTitle={artwork.title}
+              status={artwork.status}
             />
           </div>
 

@@ -74,6 +74,11 @@ beforeAll(async () => {
   fan1 = await login("fan1@example.com");
   fan2 = await login("fan2@example.com");
   admin = await login("admin@aii.music");
+  // This suite creates many artworks as fan1; the per-fan limit is covered in
+  // fan-artworks.contract.test.ts.
+  await getRepository().campaign.update("cmp_001", {
+    participationPolicy: { ...(await getRepository().campaign.findById("cmp_001"))!.participationPolicy, maxArtworksPerUser: 0 },
+  });
 });
 
 describe("POST /api/auth/signin", () => {
@@ -110,9 +115,9 @@ describe("/api/artworks/[id] — private artwork", () => {
     expect(res.status).toBe(200);
   });
 
-  it("GET: 403 for anonymous and other users, 200 for creator", async () => {
-    expect((await getArtwork(req(`/api/artworks/${id}`), ctx(id))).status).toBe(403);
-    expect((await getArtwork(req(`/api/artworks/${id}`, { cookie: fan2 }), ctx(id))).status).toBe(403);
+  it("GET: 404 (no existence leak) for anonymous and other users, 200 for creator", async () => {
+    expect((await getArtwork(req(`/api/artworks/${id}`), ctx(id))).status).toBe(404);
+    expect((await getArtwork(req(`/api/artworks/${id}`, { cookie: fan2 }), ctx(id))).status).toBe(404);
     expect((await getArtwork(req(`/api/artworks/${id}`, { cookie: fan1 }), ctx(id))).status).toBe(200);
   });
 
@@ -121,9 +126,9 @@ describe("/api/artworks/[id] — private artwork", () => {
     expect((await flagArtwork(req(`/api/artworks/${id}/flag`, { method: "POST", cookie: fan2, body: {} }), ctx(id))).status).toBe(404);
   });
 
-  it("PATCH/DELETE by another user: 403 and artwork unchanged", async () => {
-    expect((await patchArtwork(req(`/api/artworks/${id}`, { method: "PATCH", cookie: fan2, body: { title: "pwn" } }), ctx(id))).status).toBe(403);
-    expect((await deleteArtwork(req(`/api/artworks/${id}`, { method: "DELETE", cookie: fan2 }), ctx(id))).status).toBe(403);
+  it("PATCH/DELETE by another user who cannot see it: 404 and artwork unchanged", async () => {
+    expect((await patchArtwork(req(`/api/artworks/${id}`, { method: "PATCH", cookie: fan2, body: { title: "pwn" } }), ctx(id))).status).toBe(404);
+    expect((await deleteArtwork(req(`/api/artworks/${id}`, { method: "DELETE", cookie: fan2 }), ctx(id))).status).toBe(404);
     const after = await getRepository().artwork.findById(id);
     expect(after?.title).toBe("contract");
   });
@@ -136,9 +141,14 @@ describe("/api/artworks/[id] — anonymous artwork", () => {
   });
 
   it("cannot be modified, made private, or deleted by an arbitrary signed-in user", async () => {
+    // New artworks are private drafts, so other users get 404 rather than 403.
     expect(
       (await patchArtwork(req(`/api/artworks/${id}`, { method: "PATCH", cookie: fan2, body: { permission: "private", title: "hijacked" } }), ctx(id))).status
-    ).toBe(403);
+    ).toBe(404);
+    expect((await deleteArtwork(req(`/api/artworks/${id}`, { method: "DELETE", cookie: fan2 }), ctx(id))).status).toBe(404);
+    // Once it is visible (unlisted), the same calls are refused with 403.
+    await getRepository().artwork.update(id, { permission: "unlisted" });
+    expect((await patchArtwork(req(`/api/artworks/${id}`, { method: "PATCH", cookie: fan2, body: { title: "hijacked" } }), ctx(id))).status).toBe(403);
     expect((await deleteArtwork(req(`/api/artworks/${id}`, { method: "DELETE", cookie: fan2 }), ctx(id))).status).toBe(403);
     const after = await getRepository().artwork.findById(id);
     expect(after).not.toBeNull();

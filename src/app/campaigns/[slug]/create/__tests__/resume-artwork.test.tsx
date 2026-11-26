@@ -32,11 +32,12 @@ interface CreatorProps {
 
 const fan = (userId: string) => ({ userId, role: "fan", artistId: null, expiresAt: "2999-01-01T00:00:00Z" }) as Session;
 async function render(artworkId?: string): Promise<CreatorProps> {
-  const el = (await CreatePage({
+  // The page renders <HydrationGate><FanCreatorClient …/></HydrationGate>.
+  const gate = (await CreatePage({
     params: Promise.resolve({ slug: "moonwave-fan-artwork" }),
     searchParams: Promise.resolve(artworkId ? { artworkId } : {}),
-  })) as ReactElement<CreatorProps>;
-  return el.props;
+  })) as ReactElement<{ children: ReactElement<CreatorProps> }>;
+  return gate.props.children.props;
 }
 
 let ownId: string;

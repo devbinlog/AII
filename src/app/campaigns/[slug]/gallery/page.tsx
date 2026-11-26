@@ -1,6 +1,7 @@
 // force-dynamic: pagination via ?page= query param + live mock data
 export const dynamic = "force-dynamic";
 
+import { HydrationGate } from "@/components/ui/hydration-gate";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -250,7 +251,9 @@ export default async function CampaignGalleryPage({ params, searchParams }: Page
         )}
 
         {/* Grid */}
-        <ArtworkGrid artworks={allArtworks} accentColor={accentColor} />
+        <HydrationGate>
+          <ArtworkGrid artworks={allArtworks} accentColor={accentColor} />
+        </HydrationGate>
 
         {/* Pagination */}
         {totalPages > 1 && (

@@ -68,6 +68,11 @@ export function ArtworkDetailClient({
   const [isFlagging, startFlagTransition] = useTransition();
 
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const closeFlag = () => {
+    setShowFlagModal(false);
+    setFlagReason("");
+  };
 
   // Like / Unlike
   const handleLike = () => {
@@ -142,8 +147,8 @@ export function ArtworkDetailClient({
         body: JSON.stringify({ reason: flagReason }),
       });
       if (res.ok) {
-        setShowFlagModal(false);
-        setFlagReason("");
+        closeFlag();
+        setNotice("Thanks — the artwork is hidden while it is reviewed.");
       } else {
         setError("Failed to submit flag report");
       }
@@ -158,6 +163,11 @@ export function ArtworkDetailClient({
 
   return (
     <div className="space-y-4">
+      {notice && (
+        <div role="status" className="px-4 py-3 border border-emerald-500/40 text-sm text-emerald-400">
+          {notice}
+        </div>
+      )}
       {error && (
         <div
           role="alert"
@@ -306,13 +316,19 @@ export function ArtworkDetailClient({
         <div
           className="fixed inset-0 z-50 flex items-center justify-center px-6"
           style={{ backgroundColor: "rgba(0,0,0,0.7)" }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !isFlagging) closeFlag();
+          }}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="flag-dialog-title"
             className="w-full max-w-md border border-[var(--color-border)] p-6 space-y-4"
             style={{ backgroundColor: "var(--color-bg)" }}
           >
             <div>
-              <h3 className="font-semibold text-[var(--color-fg)] mb-1">Report Artwork</h3>
+              <h3 id="flag-dialog-title" className="font-semibold text-[var(--color-fg)] mb-1">Report Artwork</h3>
               <p className="text-sm text-[var(--color-fg-muted)]">
                 &ldquo;{artworkTitle}&rdquo;
               </p>
@@ -323,6 +339,8 @@ export function ArtworkDetailClient({
               </label>
               <textarea
                 id="flag-reason"
+                autoFocus
+                maxLength={500}
                 value={flagReason}
                 onChange={(e) => setFlagReason(e.target.value)}
                 rows={3}
@@ -334,7 +352,7 @@ export function ArtworkDetailClient({
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => { setShowFlagModal(false); setFlagReason(""); }}
+                onClick={closeFlag}
                 disabled={isFlagging}
               >
                 Cancel
@@ -358,13 +376,19 @@ export function ArtworkDetailClient({
         <div
           className="fixed inset-0 z-50 flex items-center justify-center px-6"
           style={{ backgroundColor: "rgba(0,0,0,0.7)" }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !isDeleting) setShowDeleteConfirm(false);
+          }}
         >
           <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-dialog-title"
             className="w-full max-w-sm border border-[var(--color-border)] p-6 space-y-4"
             style={{ backgroundColor: "var(--color-bg)" }}
           >
             <div>
-              <h3 className="font-semibold text-[var(--color-fg)] mb-1">Delete Artwork</h3>
+              <h3 id="delete-dialog-title" className="font-semibold text-[var(--color-fg)] mb-1">Delete Artwork</h3>
               <p className="text-sm text-[var(--color-fg-muted)]">
                 This action cannot be undone. &ldquo;{artworkTitle}&rdquo; will be permanently removed.
               </p>
@@ -375,6 +399,7 @@ export function ArtworkDetailClient({
                 size="sm"
                 onClick={() => setShowDeleteConfirm(false)}
                 disabled={isDeleting}
+                autoFocus
               >
                 Cancel
               </Button>

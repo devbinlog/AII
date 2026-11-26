@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { HydrationGate } from "@/components/ui/hydration-gate";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -66,10 +67,12 @@ export default async function MyArtworksPage() {
         {artworks.length === 0 ? (
           <EmptyState />
         ) : (
-          <MyArtworksClient
-            initialArtworks={artworks}
-            campaignSlugMap={campaignSlugMap}
-          />
+          <HydrationGate>
+            <MyArtworksClient
+              initialArtworks={artworks}
+              campaignSlugMap={campaignSlugMap}
+            />
+          </HydrationGate>
         )}
       </div>
     </main>

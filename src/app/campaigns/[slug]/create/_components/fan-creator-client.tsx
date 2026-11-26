@@ -673,12 +673,14 @@ export function FanCreatorClient({
           {/* Title input */}
           <section className="p-5 border-b" style={{ borderColor: "var(--color-neutral-800)" }}>
             <label
+              htmlFor="artwork-title"
               className="block text-xs font-mono font-semibold uppercase tracking-widest mb-2"
               style={{ color: "var(--color-neutral-400)" }}
             >
               Artwork Title
             </label>
             <input
+              id="artwork-title"
               type="text"
               value={title}
               maxLength={120}

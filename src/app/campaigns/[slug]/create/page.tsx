@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { HydrationGate } from "@/components/ui/hydration-gate";
 import { notFound } from "next/navigation";
 import { getRepository } from "@/lib/repository";
 import { isPublicCampaign } from "@/lib/public-visibility";
@@ -117,6 +118,7 @@ export default async function CreatePage({ params, searchParams }: PageProps) {
   }
 
   return (
+    <HydrationGate>
     <FanCreatorClient
       campaign={campaign}
       experience={experience}
@@ -127,5 +129,6 @@ export default async function CreatePage({ params, searchParams }: PageProps) {
       initialArtwork={initialArtwork}
       resumeUnavailable={resumeUnavailable}
     />
+    </HydrationGate>
   );
 }

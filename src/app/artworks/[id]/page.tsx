@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { HydrationGate } from "@/components/ui/hydration-gate";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -205,6 +206,7 @@ export default async function ArtworkDetailPage({ params }: PageProps) {
             </div>
 
             {/* Interactive client controls */}
+            <HydrationGate>
             <ArtworkDetailClient
               artworkId={artwork.id}
               initialLikeCount={artwork.likeCount}
@@ -216,6 +218,7 @@ export default async function ArtworkDetailPage({ params }: PageProps) {
               artworkTitle={artwork.title}
               status={artwork.status}
             />
+            </HydrationGate>
           </div>
 
           {/* Sidebar */}

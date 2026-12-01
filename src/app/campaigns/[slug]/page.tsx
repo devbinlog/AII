@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getRepository } from "@/lib/repository";
 import { isPublicCampaign } from "@/lib/public-visibility";
+import { isListedArtwork } from "@/lib/auth/artwork-access";
 import { formatCount } from "@/lib/utils/format";
 import { CampaignHero } from "./_components/campaign-hero";
 import { CampaignMeta } from "./_components/campaign-meta";
@@ -122,9 +123,8 @@ export default async function CampaignLandingPage({ params }: PageProps) {
 
   const artist = artistResult;
   const experience = experienceResult;
-  const previewArtworks = artworkResult.artworks.filter(
-    (a) => a.status === "published" && a.permission === "public"
-  );
+  // Same rule as the gallery: published, public and approved by moderation.
+  const previewArtworks = artworkResult.artworks.filter(isListedArtwork);
 
   if (!artist || !experience) notFound();
 

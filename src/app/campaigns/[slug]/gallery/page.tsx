@@ -9,7 +9,7 @@ import { getRepository } from "@/lib/repository";
 import { isPublicCampaign } from "@/lib/public-visibility";
 import { formatCount } from "@/lib/utils/format";
 import { ArtworkGrid } from "./_components/artwork-grid";
-import { isListedArtwork } from "@/lib/auth/artwork-access";
+import { isListedArtwork, toArtworkResponse } from "@/lib/auth/artwork-access";
 import type { ArtworkGallerySort } from "@/types";
 
 const PAGE_SIZE = 12;
@@ -49,7 +49,8 @@ export default async function CampaignGalleryPage({ params, searchParams }: Page
     sort,
   });
   // Defence in depth: never render anything that is not listed, whatever the adapter.
-  const allArtworks = artworkResult.artworks.filter(isListedArtwork);
+  // Sanitized: the grid is a client component, so nothing private goes into the RSC payload.
+  const allArtworks = artworkResult.artworks.filter(isListedArtwork).map((a) => toArtworkResponse(a, null));
   const total = artworkResult.total;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 

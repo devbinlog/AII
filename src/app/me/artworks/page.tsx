@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { toArtworkResponse } from "@/lib/auth/artwork-access";
 import { HydrationGate } from "@/components/ui/hydration-gate";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -23,7 +24,8 @@ export default async function MyArtworksPage() {
   if (!user) redirect("/login?redirect=/me/artworks");
 
   const repo = getRepository();
-  const { artworks } = await repo.artwork.listByUser(user.id, { page: 1, pageSize: 50 });
+  // Sanitized for the client: no liker ids or recovery tokens (share links stay — they are the owner's).
+  const artworks = (await repo.artwork.listByUser(user.id, { page: 1, pageSize: 50 })).artworks.map((a) => toArtworkResponse(a, session));
 
   // Collect campaign slugs for edit links
   const campaignIds = [...new Set(artworks.map((a) => a.campaignId))];

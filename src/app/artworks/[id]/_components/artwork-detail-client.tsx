@@ -3,7 +3,10 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import type { ArtworkPermission, ArtworkStatus } from "@/types";
+import type { ArtworkPermission, ArtworkStatus, ModerationStatus } from "@/types";
+
+/** Must match SHARE_HEADER in lib/fan/share-token (server-only module). */
+const SHARE_HEADER = "x-artwork-share";
 
 interface ArtworkDetailClientProps {
   artworkId: string;
@@ -16,6 +19,11 @@ interface ArtworkDetailClientProps {
   artworkTitle: string;
   /** Current status; owners of an unpublished artwork get a Publish control. */
   status?: ArtworkStatus;
+  moderationStatus?: ModerationStatus;
+  /** Creator only: the current unlisted share link (null when not shared). */
+  ownerShareUrl?: string | null;
+  /** A visitor's valid share token, sent with likes and reports on an unlisted artwork. */
+  viewerShareToken?: string | null;
 }
 
 type PermissionOption = ArtworkPermission;
@@ -30,12 +38,17 @@ export function ArtworkDetailClient({
   campaignSlug,
   artworkTitle,
   status: initialStatus = "published",
+  moderationStatus = "approved",
+  ownerShareUrl = null,
+  viewerShareToken = null,
 }: ArtworkDetailClientProps) {
   const router = useRouter();
   const [status, setStatus] = useState<ArtworkStatus>(initialStatus);
   const [isPublishing, startPublishTransition] = useTransition();
+  const [isSharing, startShareTransition] = useTransition();
+  const shareHeaders: Record<string, string> = viewerShareToken ? { [SHARE_HEADER]: viewerShareToken } : {};
 
-  // Publish an unpublished artwork (server re-checks ownership and moderation locks).
+  // Publish (or ask for another review). The server applies the campaign's moderation policy.
   const handlePublish = () => {
     if (!isOwner) return;
     startPublishTransition(async () => {
@@ -50,6 +63,25 @@ export function ArtworkDetailClient({
         router.refresh();
       } else {
         setError("Failed to publish artwork");
+      }
+    });
+  };
+
+  // Owner: reset (rotate) or stop (revoke) the unlisted share link.
+  const handleShareLink = (action: "rotate" | "revoke") => {
+    if (!isOwner) return;
+    startShareTransition(async () => {
+      const res = await fetch(`/api/artworks/${artworkId}/share`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ action }),
+      });
+      if (res.ok) {
+        setNotice(action === "rotate" ? "New share link created. Earlier links no longer work." : "Sharing stopped. The old link no longer works.");
+        router.refresh();
+      } else {
+        setError("Failed to update the share link");
       }
     });
   };
@@ -82,7 +114,7 @@ export function ArtworkDetailClient({
     }
     startLikeTransition(async () => {
       const method = isLiked ? "DELETE" : "POST";
-      const res = await fetch(`/api/artworks/${artworkId}/like`, { method, credentials: "include" });
+      const res = await fetch(`/api/artworks/${artworkId}/like`, { method, credentials: "include", headers: shareHeaders });
       if (res.ok) {
         setIsLiked(!isLiked);
         setLikeCount((prev) => (isLiked ? prev - 1 : prev + 1));
@@ -90,9 +122,10 @@ export function ArtworkDetailClient({
     });
   };
 
-  // Share
+  // Share: the creator copies the current share link of an unlisted artwork;
+  // everyone else copies the page they are on.
   const handleShare = async () => {
-    const url = window.location.href;
+    const url = ownerShareUrl ? new URL(ownerShareUrl, window.location.origin).toString() : window.location.href;
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
@@ -102,7 +135,7 @@ export function ArtworkDetailClient({
     }
   };
 
-  // Visibility toggle
+  // Visibility toggle (the server issues or clears the share link)
   const handlePermissionChange = (newPermission: PermissionOption) => {
     if (!isOwner) return;
     startPermissionTransition(async () => {
@@ -114,6 +147,7 @@ export function ArtworkDetailClient({
       });
       if (res.ok) {
         setPermission(newPermission);
+        router.refresh();
       } else {
         setError("Failed to update visibility");
       }
@@ -136,19 +170,22 @@ export function ArtworkDetailClient({
     });
   };
 
-  // Flag
+  // Flag: recorded for moderators; the artwork is not hidden by a report alone.
   const handleFlag = () => {
     if (!flagReason.trim()) return;
     startFlagTransition(async () => {
       const res = await fetch(`/api/artworks/${artworkId}/flag`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...shareHeaders },
         credentials: "include",
         body: JSON.stringify({ reason: flagReason }),
       });
       if (res.ok) {
         closeFlag();
-        setNotice("Thanks — the artwork is hidden while it is reviewed.");
+        setNotice("Thanks — moderators will review your report.");
+      } else if (res.status === 409) {
+        closeFlag();
+        setNotice("You have already reported this artwork. Moderators will review it.");
       } else {
         setError("Failed to submit flag report");
       }
@@ -262,8 +299,53 @@ export function ArtworkDetailClient({
           )}
           {status === "flagged" && (
             <p role="note" className="text-xs text-[var(--color-accent)]">
-              This artwork was reported and is hidden from everyone else until it is reviewed.
+              A moderator hid this artwork after reports. Only you can see it.
             </p>
+          )}
+          {status === "published" && moderationStatus === "pending" && permission !== "private" && (
+            <p role="note" className="text-xs text-amber-400">
+              Waiting for review — only you can see it until a moderator approves it.
+            </p>
+          )}
+          {status === "published" && moderationStatus === "removed" && (
+            <div className="flex flex-wrap items-center gap-3">
+              <p role="note" className="text-xs text-[var(--color-accent)]">
+                Not approved by a moderator. Only you can see it.
+              </p>
+              <Button size="sm" variant="outline" onClick={handlePublish} disabled={isPublishing}>
+                {isPublishing ? "Sending..." : "Ask for another review"}
+              </Button>
+            </div>
+          )}
+
+          {/* Unlisted share link */}
+          {permission === "unlisted" && (
+            <div className="space-y-2">
+              <p className="text-xs text-[var(--color-fg-muted)]">
+                {ownerShareUrl
+                  ? "Anyone with this link can view the artwork. It never appears in the gallery."
+                  : "Sharing is off: nobody else can open this artwork."}
+              </p>
+              {ownerShareUrl && (
+                <input
+                  readOnly
+                  aria-label="Share link"
+                  value={ownerShareUrl}
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="w-full px-2 py-1.5 bg-transparent border border-[var(--color-border)] text-xs font-mono text-[var(--color-fg-muted)]"
+                />
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={() => handleShareLink("rotate")} disabled={isSharing}>
+                  {ownerShareUrl ? "Reset link" : "Create share link"}
+                </Button>
+                {ownerShareUrl && (
+                  <Button size="sm" variant="ghost" onClick={() => handleShareLink("revoke")} disabled={isSharing}>
+                    Stop sharing
+                  </Button>
+                )}
+              </div>
+            </div>
           )}
 
           {/* Visibility */}

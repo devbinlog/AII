@@ -220,6 +220,8 @@ export function FanCreatorClient({
     ok: boolean;
     message: string;
     artwork?: SavedArtwork;
+    /** Unlisted share link (creator only, from the server's response). */
+    shareUrl?: string;
   } | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -560,15 +562,22 @@ export function FanCreatorClient({
       });
       const patchData = (await patchRes.json().catch(() => ({ ok: false }))) as {
         ok: boolean;
-        artwork?: { id: string; status: ArtworkStatus };
+        artwork?: { id: string; status: ArtworkStatus; moderationStatus: string; shareUrl: string | null };
         error?: { message?: string };
       };
       if (patchData.ok && patchData.artwork) {
-        setSavedStatus(patchData.artwork.status);
+        const a = patchData.artwork;
+        const inReview = a.moderationStatus === "pending";
+        setSavedStatus(a.status);
         setSaveResult({
           ok: true,
-          message: visibility === "public" ? "Published to the gallery" : "Published — anyone with the link can view it",
-          artwork: { id: patchData.artwork.id },
+          message: inReview
+            ? "Published — waiting for a moderator's review. Only you can see it until then."
+            : visibility === "public"
+              ? "Published to the gallery"
+              : "Published — anyone with the share link can view it",
+          artwork: { id: a.id },
+          ...(visibility === "unlisted" && a.shareUrl ? { shareUrl: a.shareUrl } : {}),
         });
       } else {
         setSaveResult({ ok: false, message: patchData.error?.message ?? "Publish failed" });
@@ -842,6 +851,16 @@ export function FanCreatorClient({
                       My artworks
                     </a>
                   </span>
+                )}
+                {saveResult.ok && saveResult.shareUrl && (
+                  <input
+                    readOnly
+                    aria-label="Share link"
+                    value={saveResult.shareUrl}
+                    onFocus={(e) => e.currentTarget.select()}
+                    className="mt-2 w-full px-2 py-1 rounded text-[11px] font-mono"
+                    style={{ backgroundColor: "var(--color-neutral-900)", color: "var(--color-neutral-200)", border: "1px solid var(--color-neutral-700)" }}
+                  />
                 )}
               </div>
             )}

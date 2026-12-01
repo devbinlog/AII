@@ -7,23 +7,37 @@ import Link from "next/link";
 import Image from "next/image";
 import { getRepository } from "@/lib/repository";
 import { getSession } from "@/lib/auth/session";
-import { canViewArtwork } from "@/lib/auth/artwork-access";
+import { canViewArtwork, isListedArtwork, toArtworkResponse } from "@/lib/auth/artwork-access";
+import { isWellFormedShareToken } from "@/lib/fan/share-token";
 import { Badge } from "@/components/ui/badge";
 import { formatCount, formatDate } from "@/lib/utils/format";
 import { ArtworkDetailClient } from "./_components/artwork-detail-client";
 
 interface PageProps {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<{ share?: string }>;
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+async function shareParam(searchParams: PageProps["searchParams"]): Promise<string | null> {
+  const value = (await searchParams)?.share;
+  return isWellFormedShareToken(value) ? value : null;
+}
+
+export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
   const { id } = await params;
   const repo = getRepository();
   const artwork = await repo.artwork.findById(id);
-  if (!artwork) return { title: "Artwork Not Found" };
+  // Never put a title the viewer may not see into <title>/OG tags.
+  if (!artwork || !canViewArtwork(artwork, await getSession(), await shareParam(searchParams))) {
+    return { title: "Artwork Not Found", robots: { index: false, follow: false } };
+  }
+  const listed = isListedArtwork(artwork);
   return {
     title: artwork.title,
     description: `Fan artwork: ${artwork.title}`,
+    // Share-token URLs must not leak through the Referer header to other sites.
+    referrer: "no-referrer",
+    ...(listed ? {} : { robots: { index: false, follow: false } }),
   };
 }
 
@@ -85,18 +99,22 @@ function ArtworkPlaceholder({ title, color = "#e8192c" }: { title: string; color
   );
 }
 
-export default async function ArtworkDetailPage({ params }: PageProps) {
+export default async function ArtworkDetailPage({ params, searchParams }: PageProps) {
   const { id } = await params;
   const repo = getRepository();
   const session = await getSession();
+  const presentedToken = await shareParam(searchParams);
 
   const artwork = await repo.artwork.findById(id);
 
-  // Same rule as the API (canViewArtwork): removed → nobody; flagged → creator
-  // and platform admins; private → creator. Everyone else gets a plain 404.
-  if (!artwork || !canViewArtwork(artwork, session)) {
+  // Same rule as the API (canViewArtwork): unlisted needs the share token, and
+  // anything the viewer may not see is a plain 404.
+  if (!artwork || !canViewArtwork(artwork, session, presentedToken)) {
     notFound();
   }
+  const ownerShareUrl = toArtworkResponse(artwork, session).shareUrl;
+  // Visitors who came with a valid token keep using it for likes and reports.
+  const viewerShareToken = artwork.permission === "unlisted" && presentedToken ? presentedToken : null;
 
   const [campaign, creator] = await Promise.all([
     repo.campaign.findById(artwork.campaignId),
@@ -217,6 +235,9 @@ export default async function ArtworkDetailPage({ params }: PageProps) {
               campaignSlug={campaign?.slug ?? ""}
               artworkTitle={artwork.title}
               status={artwork.status}
+              moderationStatus={artwork.moderationStatus}
+              ownerShareUrl={ownerShareUrl}
+              viewerShareToken={viewerShareToken}
             />
             </HydrationGate>
           </div>

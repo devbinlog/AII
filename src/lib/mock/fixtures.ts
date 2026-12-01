@@ -578,6 +578,7 @@ export const MOCK_ARTWORKS: FanArtwork[] = [
     experienceVersionId: "expv_001",
     creatorId: MOCK_IDS.USER_FAN_1,
     sessionToken: null,
+    shareKey: null,
     title: "밤의 파장",
     imageUrl: null,
     customization: {
@@ -602,6 +603,7 @@ export const MOCK_ARTWORKS: FanArtwork[] = [
     experienceVersionId: "expv_001",
     creatorId: MOCK_IDS.USER_FAN_2,
     sessionToken: null,
+    shareKey: null,
     title: "Moon & Static",
     imageUrl: null,
     customization: {

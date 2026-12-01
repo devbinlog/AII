@@ -442,7 +442,28 @@ export interface ArtworkCustomization {
   deterministicSeed: number; // For reproducible export
 }
 
+/**
+ * pending  — not reviewed (new artworks; published ones wait here when the campaign moderates)
+ * approved — may be shown publicly
+ * flagged  — hidden by a moderator (status is set to "flagged" too)
+ * removed  — rejected by a moderator; not shown until the creator republishes it for review
+ */
 export type ModerationStatus = "pending" | "approved" | "flagged" | "removed";
+
+/** A fan's report about an artwork. Reporting never changes the artwork by itself. */
+export type ArtworkReportStatus = "open" | "actioned" | "dismissed";
+
+export interface ArtworkReport {
+  id: ID;
+  artworkId: ID;
+  campaignId: ID;
+  reporterId: ID;
+  reason: string;
+  status: ArtworkReportStatus;
+  createdAt: Timestamp;
+  resolvedAt: Timestamp | null;
+  resolvedBy: ID | null;
+}
 
 export interface FanArtwork {
   id: ID;
@@ -450,6 +471,14 @@ export interface FanArtwork {
   experienceVersionId: ID;
   creatorId: ID | null; // null = anonymous (pending login association)
   sessionToken: string | null; // For anonymous recovery
+  /**
+   * Unlisted sharing (WS-09): random server-generated key from which the share
+   * token is derived with a server secret (lib/fan/share-token). Not a
+   * credential by itself. null = not shared. Cleared whenever the artwork
+   * leaves "unlisted", and replaced on rotate, so old links never come back
+   * to life. Never sent to clients.
+   */
+  shareKey: string | null;
   title: string;
   imageUrl: ImageURL | null; // Exported PNG URL
   customization: ArtworkCustomization;
@@ -525,6 +554,9 @@ export type AuditAction =
   | "experience.published"
   | "artwork.flagged"
   | "artwork.removed"
+  | "artwork.moderated"
+  | "artwork.share_rotated"
+  | "artwork.share_revoked"
   | "owner.operation"
   | "security.event";
 

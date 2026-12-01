@@ -5,12 +5,14 @@
 import type {
   ArtworkPermission,
   ArtworkStatus,
+  Campaign,
   Experience,
   ExperienceVersion,
   FanArtwork,
   Session,
 } from "@/types";
 import { validateCustomization, validateImageUrl } from "@/lib/fan/artwork-input";
+import { generateShareKey, shareTokenMatches, shareUrlFor } from "@/lib/fan/share-token";
 
 export const ARTWORK_PERMISSIONS: readonly ArtworkPermission[] = ["public", "unlisted", "private"];
 export const ARTWORK_STATUSES: readonly ArtworkStatus[] = ["draft", "saved", "published", "flagged", "removed"];
@@ -37,20 +39,98 @@ export function isSessionValid(session: Session | null): session is Session {
 /**
  * Whether the artwork may be shown to this viewer (null = anonymous).
  * - removed: nobody
- * - flagged (hidden pending moderation): only its creator and platform admins
- * - private: only its creator
- * - unlisted / public: anyone who has the URL (unlisted is kept out of lists only)
+ * - its creator: always (they see their own drafts, reviews and hidden work)
+ * - private: only the creator
+ * - platform admins: any non-private artwork (moderation)
+ * - everyone else needs ALL of: published, not hidden by moderation,
+ *   approved, and — for unlisted — the artwork's current share token.
+ *   The id alone never opens an unlisted artwork.
  */
-export function canViewArtwork(artwork: FanArtwork, session: Session | null): boolean {
+export function canViewArtwork(artwork: FanArtwork, session: Session | null, shareToken?: string | null): boolean {
   if (artwork.status === "removed") return false;
-  if (artwork.status === "flagged") return isArtworkOwner(artwork, session) || isPlatformAdmin(session);
-  if (artwork.permission === "private") return isArtworkOwner(artwork, session);
+  if (isArtworkOwner(artwork, session)) return true;
+  if (artwork.permission === "private") return false;
+  if (isPlatformAdmin(session)) return true;
+  if (artwork.status !== "published") return false; // drafts, saved, flagged (hidden)
+  if (artwork.moderationStatus !== "approved") return false; // waiting for review or rejected
+  if (artwork.permission === "unlisted") return shareTokenMatches(artwork, shareToken);
   return true;
 }
 
-/** Listed in galleries and rankings: published and public, nothing else. */
+/** Listed in galleries and rankings: published, public and approved — nothing else. */
 export function isListedArtwork(artwork: FanArtwork): boolean {
-  return artwork.status === "published" && artwork.permission === "public";
+  return artwork.status === "published" && artwork.permission === "public" && artwork.moderationStatus === "approved";
+}
+
+/** An artwork as sent to a client: `shareUrl` is set for the creator of a shared unlisted artwork only. */
+export type ArtworkResponse = FanArtwork & { shareUrl: string | null };
+
+/**
+ * The artwork as an API/RSC response for this viewer. Never includes the
+ * anonymous recovery token, who liked it, or the share key; the share link
+ * only for the creator.
+ */
+export function toArtworkResponse(artwork: FanArtwork, session: Session | null): ArtworkResponse {
+  const shareUrl =
+    isArtworkOwner(artwork, session) && artwork.permission === "unlisted" && artwork.shareKey ? shareUrlFor(artwork.id, artwork.shareKey) : null;
+  return { ...artwork, sessionToken: null, likedBy: [], shareKey: null, shareUrl };
+}
+
+/** Who may approve, reject, hide or restore artworks of a campaign. */
+export function canModerateCampaign(session: Session | null, campaign: Pick<Campaign, "artistId">): boolean {
+  if (!session) return false;
+  if (isPlatformAdmin(session)) return true;
+  return session.role === "artist_admin" && session.artistId === campaign.artistId;
+}
+
+/** Published artworks need a moderator's approval before anyone else sees them. */
+export function campaignRequiresReview(policy: Campaign["participationPolicy"]): boolean {
+  return policy.moderationEnabled && !policy.autoPublishArtworks;
+}
+
+export type ArtworkWrite = ArtworkUpdate & Partial<Pick<FanArtwork, "shareKey" | "moderationStatus">>;
+
+/**
+ * Server-side consequences of a validated update:
+ * - share key: issued when the artwork becomes unlisted (or is set to unlisted
+ *   again after a revoke), cleared when it stops being unlisted
+ * - moderation: publishing (or editing published content) in a reviewed campaign
+ *   puts the artwork back to "pending"; otherwise it is approved at publish time.
+ *   A platform admin publishing an artwork approves it.
+ */
+export function applyPublicationRules(
+  update: ArtworkUpdate,
+  artwork: FanArtwork,
+  session: Session,
+  policy: Campaign["participationPolicy"]
+): ArtworkWrite {
+  const write: ArtworkWrite = { ...update };
+
+  if (update.permission === "unlisted" && (artwork.permission !== "unlisted" || !artwork.shareKey)) {
+    write.shareKey = generateShareKey();
+  } else if (update.permission !== undefined && update.permission !== "unlisted" && artwork.shareKey) {
+    write.shareKey = null;
+  }
+
+  const review = campaignRequiresReview(policy);
+  const becomesPublished = update.status === "published" && artwork.status !== "published";
+  const republished = update.status === "published" && artwork.status === "published";
+  const contentChanged =
+    (update.title !== undefined && update.title !== artwork.title) ||
+    (update.imageUrl !== undefined && update.imageUrl !== artwork.imageUrl) ||
+    (update.customization !== undefined && JSON.stringify(update.customization) !== JSON.stringify(artwork.customization));
+
+  if (isPlatformAdmin(session) && update.status === "published") {
+    write.moderationStatus = "approved";
+  } else if (becomesPublished) {
+    write.moderationStatus = review ? "pending" : "approved";
+  } else if (republished && artwork.moderationStatus !== "approved") {
+    // Asking again after a rejection, or after the campaign stopped reviewing.
+    write.moderationStatus = review ? "pending" : "approved";
+  } else if (artwork.status === "published" && contentChanged && review) {
+    write.moderationStatus = "pending";
+  }
+  return write;
 }
 
 export function canEditArtwork(artwork: FanArtwork, session: Session | null): boolean {

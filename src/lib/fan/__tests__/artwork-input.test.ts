@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CUSTOMIZATION_MAX_BYTES, allowedParameters, validateArtworkTitle, validateCustomization, validateImageUrl } from "../artwork-input";
 import { canViewArtwork, isListedArtwork } from "@/lib/auth/artwork-access";
+import { deriveShareToken } from "@/lib/fan/share-token";
 import type { EditableParameter, Experience, ExperienceVersion, FanArtwork, Session } from "@/types";
 
 const params: EditableParameter[] = [
@@ -103,7 +104,8 @@ describe("artwork visibility rules", () => {
   const owner = { userId: "usr_owner", role: "fan", expiresAt: "2999-01-01T00:00:00Z" } as Session;
   const other = { userId: "usr_other", role: "fan", expiresAt: "2999-01-01T00:00:00Z" } as Session;
   const admin = { userId: "usr_admin", role: "platform_admin", expiresAt: "2999-01-01T00:00:00Z" } as Session;
-  const art = (patch: Partial<FanArtwork>) => ({ creatorId: "usr_owner", permission: "public", status: "published", ...patch }) as FanArtwork;
+  const art = (patch: Partial<FanArtwork>) =>
+    ({ creatorId: "usr_owner", permission: "public", status: "published", moderationStatus: "approved", shareKey: null, ...patch }) as FanArtwork;
 
   it("a reported (flagged) artwork is hidden from everyone but its creator and platform admins", () => {
     const flagged = art({ status: "flagged" });
@@ -113,8 +115,10 @@ describe("artwork visibility rules", () => {
     expect(canViewArtwork(flagged, admin)).toBe(true);
   });
 
-  it("only published + public artworks are listed", () => {
+  it("only published + public + approved artworks are listed", () => {
     expect(isListedArtwork(art({}))).toBe(true);
+    expect(isListedArtwork(art({ moderationStatus: "pending" }))).toBe(false);
+    expect(isListedArtwork(art({ moderationStatus: "removed" }))).toBe(false);
     expect(isListedArtwork(art({ permission: "unlisted" }))).toBe(false);
     expect(isListedArtwork(art({ permission: "private" }))).toBe(false);
     expect(isListedArtwork(art({ status: "draft" }))).toBe(false);
@@ -123,7 +127,28 @@ describe("artwork visibility rules", () => {
     expect(isListedArtwork(art({ status: "removed" }))).toBe(false);
   });
 
-  it("unlisted is viewable by link (no token): anyone with the id can open it", () => {
-    expect(canViewArtwork(art({ permission: "unlisted" }), null)).toBe(true);
+  it("unlisted needs the current share token; the id alone is not enough", () => {
+    const key = "s".repeat(22);
+    const token = deriveShareToken("art_u", key);
+    const unlisted = art({ id: "art_u", permission: "unlisted", shareKey: key });
+    expect(canViewArtwork(unlisted, null)).toBe(false);
+    expect(canViewArtwork(unlisted, other)).toBe(false);
+    expect(canViewArtwork(unlisted, null, "c".repeat(43))).toBe(false);
+    expect(canViewArtwork(unlisted, null, token.slice(1))).toBe(false);
+    expect(canViewArtwork(unlisted, null, token)).toBe(true);
+    expect(canViewArtwork(unlisted, owner)).toBe(true);
+    // Revoked (no key): only the creator.
+    expect(canViewArtwork(art({ id: "art_u", permission: "unlisted", shareKey: null }), null, token)).toBe(false);
+    // A token is bound to its artwork: the same key on another id does not match.
+    expect(canViewArtwork(art({ id: "art_other", permission: "unlisted", shareKey: key }), null, token)).toBe(false);
+    // Rotated key: the old token stops working.
+    expect(canViewArtwork(art({ id: "art_u", permission: "unlisted", shareKey: "t".repeat(22) }), null, token)).toBe(false);
+  });
+
+  it("drafts and artworks waiting for (or refused) review are hidden from everyone but the creator", () => {
+    for (const patch of [{ status: "draft" as const }, { status: "saved" as const }, { moderationStatus: "pending" as const }, { moderationStatus: "removed" as const }]) {
+      expect(canViewArtwork(art(patch), other)).toBe(false);
+      expect(canViewArtwork(art(patch), owner)).toBe(true);
+    }
   });
 });

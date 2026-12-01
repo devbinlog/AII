@@ -39,6 +39,7 @@ import type {
   CreateSceneRequest,
   Experience,
   ExperienceVersion,
+  ArtworkReport,
   FanArtwork,
   MediaAsset,
   PaginationQuery,
@@ -135,6 +136,7 @@ function createStore() {
     sessions: new Map<string, Session>(),
     auditLogs: [] as AuditLogEntry[],
     likes: new Set<string>(), // `${userId}:${artworkId}`
+    artworkReports: [] as ArtworkReport[],
     stageLayouts: new Map<string, StageLayout>(), // artistId → saved 3D stage draft
     stageVersions: [] as StageLayoutVersion[], // immutable published snapshots
     stagePublications: new Map<string, StagePublication>(), // artistId → publication state
@@ -690,6 +692,7 @@ const mockArtwork: ArtworkRepository = {
       experienceVersionId: data.experienceVersionId,
       creatorId: data.creatorId ?? null,
       sessionToken: data.sessionToken ?? null,
+      shareKey: null,
       title: data.title,
       imageUrl: null,
       customization: data.customization,
@@ -741,8 +744,55 @@ const mockArtwork: ArtworkRepository = {
     if (idx !== -1) store.artworks.splice(idx, 1);
   },
 
-  async flag(id, _reason, _reportedBy) {
-    await mockArtwork.update(id, { status: "flagged" });
+  async flag(id, reason, reportedBy) {
+    const artwork = store.artworks.find((a) => a.id === id);
+    if (!artwork) throw new Error("ARTWORK_NOT_FOUND");
+    const open = store.artworkReports.some((r) => r.artworkId === id && r.reporterId === reportedBy && r.status === "open");
+    if (open) return "duplicate";
+    store.artworkReports.push({
+      id: newId("rpt"),
+      artworkId: id,
+      campaignId: artwork.campaignId,
+      reporterId: reportedBy,
+      reason,
+      status: "open",
+      createdAt: now(),
+      resolvedAt: null,
+      resolvedBy: null,
+    });
+    return "created";
+  },
+
+  async listPendingReview(campaignIds) {
+    return structuredClone(
+      store.artworks.filter(
+        (a) => campaignIds.includes(a.campaignId) && a.status === "published" && a.permission !== "private" && a.moderationStatus === "pending"
+      )
+    );
+  },
+
+  async listReports(query) {
+    return structuredClone(
+      store.artworkReports.filter(
+        (r) =>
+          (query.status === undefined || r.status === query.status) &&
+          (query.artworkId === undefined || r.artworkId === query.artworkId) &&
+          (query.campaignIds === undefined || query.campaignIds.includes(r.campaignId))
+      )
+    );
+  },
+
+  async resolveReports(artworkId, resolution, resolvedBy) {
+    let count = 0;
+    for (const r of store.artworkReports) {
+      if (r.artworkId === artworkId && r.status === "open") {
+        r.status = resolution;
+        r.resolvedAt = now();
+        r.resolvedBy = resolvedBy;
+        count++;
+      }
+    }
+    return count;
   },
 
   async remove(id, _removedBy) {

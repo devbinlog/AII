@@ -7,6 +7,7 @@ import {
   isSessionValid,
   validateArtworkUpdate,
 } from "../artwork-access";
+import { deriveShareToken } from "@/lib/fan/share-token";
 import type { FanArtwork, Session } from "@/types";
 
 const future = new Date(Date.now() + 60_000).toISOString();
@@ -23,6 +24,7 @@ function artwork(overrides: Partial<FanArtwork> = {}): FanArtwork {
     experienceVersionId: "expv_001",
     creatorId: "usr_a",
     sessionToken: null,
+    shareKey: null,
     title: "t",
     imageUrl: null,
     customization: {
@@ -71,9 +73,12 @@ describe("isSessionValid", () => {
 });
 
 describe("canViewArtwork", () => {
-  it("public/unlisted are visible to everyone", () => {
+  it("public is visible to everyone; unlisted only with its share token (WS-09)", () => {
+    const key = "k".repeat(22);
+    const token = deriveShareToken("art_1", key);
     expect(canViewArtwork(artwork(), null)).toBe(true);
-    expect(canViewArtwork(artwork({ permission: "unlisted" }), other)).toBe(true);
+    expect(canViewArtwork(artwork({ id: "art_1", permission: "unlisted", shareKey: key }), other)).toBe(false);
+    expect(canViewArtwork(artwork({ id: "art_1", permission: "unlisted", shareKey: key }), other, token)).toBe(true);
   });
 
   it("private is visible only to the creator", () => {

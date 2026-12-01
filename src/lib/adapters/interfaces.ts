@@ -21,6 +21,8 @@ import type {
   FanArtwork,
   MediaAsset,
   ArtworkGallerySort,
+  ArtworkReport,
+  ArtworkReportStatus,
   PaginationQuery,
   Release,
   Scene,
@@ -146,10 +148,20 @@ export interface ArtworkRepository {
     creatorId?: string;
     sessionToken?: string;
   }): Promise<FanArtwork>;
-  update(id: string, data: Partial<Pick<FanArtwork, "title" | "imageUrl" | "permission" | "status" | "customization">>): Promise<FanArtwork>;
+  update(id: string, data: Partial<Pick<FanArtwork, "title" | "imageUrl" | "permission" | "status" | "customization" | "shareKey" | "moderationStatus">>): Promise<FanArtwork>;
   delete(id: string, requestorId: string): Promise<void>;
   claimAnonymous(sessionToken: string, userId: string): Promise<number>; // Returns claimed count
-  flag(id: string, reason: string, reportedBy: string): Promise<void>;
+  /**
+   * Records a report. Does NOT hide or otherwise change the artwork.
+   * One open report per reporter and artwork: a repeat returns "duplicate".
+   */
+  flag(id: string, reason: string, reportedBy: string): Promise<"created" | "duplicate">;
+  /** Published, non-private artworks waiting for review (moderationStatus "pending") in these campaigns. */
+  listPendingReview(campaignIds: string[]): Promise<FanArtwork[]>;
+  /** Open reports, optionally for one artwork or for a set of campaigns. */
+  listReports(query: { status?: ArtworkReportStatus; artworkId?: string; campaignIds?: string[] }): Promise<ArtworkReport[]>;
+  /** Closes every open report on an artwork; returns how many were closed. */
+  resolveReports(artworkId: string, resolution: Exclude<ArtworkReportStatus, "open">, resolvedBy: string): Promise<number>;
   remove(id: string, removedBy: string): Promise<void>;
   like(id: string, userId: string): Promise<void>;
   unlike(id: string, userId: string): Promise<void>;

@@ -20,6 +20,7 @@ import { GET as getArtwork, PATCH as patchArtwork, DELETE as deleteArtwork } fro
 import { POST as likeArtwork } from "@/app/api/artworks/[id]/like/route";
 import { POST as flagArtwork } from "@/app/api/artworks/[id]/flag/route";
 import { GET as myArtworks } from "@/app/api/me/artworks/route";
+import { POST as moderate } from "@/app/api/moderation/artworks/[id]/route";
 
 // signin calls cookies().set(), which needs a Next request scope.
 // Sessions are created through the mock repository instead.
@@ -74,10 +75,11 @@ beforeAll(async () => {
   fan1 = await login("fan1@example.com");
   fan2 = await login("fan2@example.com");
   admin = await login("admin@aii.music");
-  // This suite creates many artworks as fan1; the per-fan limit is covered in
-  // fan-artworks.contract.test.ts.
+  // This suite creates many artworks as fan1 and checks behaviour without
+  // review; the per-fan limit and moderation are covered in fan-artworks /
+  // artwork-moderation contract tests.
   await getRepository().campaign.update("cmp_001", {
-    participationPolicy: { ...(await getRepository().campaign.findById("cmp_001"))!.participationPolicy, maxArtworksPerUser: 0 },
+    participationPolicy: { ...(await getRepository().campaign.findById("cmp_001"))!.participationPolicy, maxArtworksPerUser: 0, moderationEnabled: false },
   });
 });
 
@@ -146,8 +148,8 @@ describe("/api/artworks/[id] — anonymous artwork", () => {
       (await patchArtwork(req(`/api/artworks/${id}`, { method: "PATCH", cookie: fan2, body: { permission: "private", title: "hijacked" } }), ctx(id))).status
     ).toBe(404);
     expect((await deleteArtwork(req(`/api/artworks/${id}`, { method: "DELETE", cookie: fan2 }), ctx(id))).status).toBe(404);
-    // Once it is visible (unlisted), the same calls are refused with 403.
-    await getRepository().artwork.update(id, { permission: "unlisted" });
+    // Once it is visible (published, public, approved), the same calls are refused with 403.
+    await getRepository().artwork.update(id, { permission: "public", status: "published", moderationStatus: "approved" });
     expect((await patchArtwork(req(`/api/artworks/${id}`, { method: "PATCH", cookie: fan2, body: { title: "hijacked" } }), ctx(id))).status).toBe(403);
     expect((await deleteArtwork(req(`/api/artworks/${id}`, { method: "DELETE", cookie: fan2 }), ctx(id))).status).toBe(403);
     const after = await getRepository().artwork.findById(id);
@@ -191,7 +193,11 @@ describe("PATCH /api/artworks/[id] — validation and moderation", () => {
     expect(
       (await patchArtwork(req(`/api/artworks/${id}`, { method: "PATCH", cookie: fan1, body: { status: "published", permission: "public" } }), ctx(id))).status
     ).toBe(200);
-    expect((await flagArtwork(req(`/api/artworks/${id}/flag`, { method: "POST", cookie: fan2, body: { reason: "spam" } }), ctx(id))).status).toBe(200);
+    // WS-09: a report alone does not hide anything; a moderator does.
+    expect((await flagArtwork(req(`/api/artworks/${id}/flag`, { method: "POST", cookie: fan2, body: { reason: "spam" } }), ctx(id))).status).toBe(201);
+    expect((await getRepository().artwork.findById(id))!.status).toBe("published");
+    const hide = await moderate(req(`/api/moderation/artworks/${id}`, { method: "POST", cookie: admin, body: { action: "hide" } }), ctx(id));
+    expect(hide.status).toBe(200);
     const locked = await patchArtwork(req(`/api/artworks/${id}`, { method: "PATCH", cookie: fan1, body: { status: "published" } }), ctx(id));
     expect(locked.status).toBe(403);
     expect(await locked.json()).toMatchObject({ ok: false, error: { code: "MODERATION_LOCKED" } });

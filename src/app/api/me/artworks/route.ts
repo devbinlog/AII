@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getRepository } from "@/lib/repository";
 import { getSessionTokenFromCookieHeader } from "@/lib/auth/cookie";
+import { toArtworkResponse } from "@/lib/auth/artwork-access";
 
 export async function GET(req: NextRequest) {
   const cookieHeader = req.headers.get("cookie") ?? "";
@@ -21,5 +22,5 @@ export async function GET(req: NextRequest) {
 
   const { artworks, total } = await repo.artwork.listByUser(session.userId, { page, pageSize });
 
-  return NextResponse.json({ ok: true, artworks, total });
+  return NextResponse.json({ ok: true, artworks: artworks.map((a) => toArtworkResponse(a, session)), total });
 }

@@ -18,6 +18,7 @@ import { POST as createArtwork } from "@/app/api/artworks/route";
 import { GET as getArtwork, PATCH as patchArtwork, DELETE as deleteArtwork } from "@/app/api/artworks/[id]/route";
 import { POST as likeArtwork, DELETE as unlikeArtwork } from "@/app/api/artworks/[id]/like/route";
 import { POST as flagArtwork } from "@/app/api/artworks/[id]/flag/route";
+import { POST as moderate } from "@/app/api/moderation/artworks/[id]/route";
 import type { Campaign, FanArtwork } from "@/types";
 
 const BASE = "http://localhost:3000";
@@ -74,7 +75,9 @@ beforeAll(async () => {
   fan2 = await login("fan2@example.com");
   admin = await login("admin@aii.music");
   originalPolicy = (await getRepository().campaign.findById(CAMPAIGN))!.participationPolicy;
-  await getRepository().campaign.update(CAMPAIGN, { participationPolicy: { ...originalPolicy, maxArtworksPerUser: 0 } });
+  // Immediate publishing (moderation OFF) is what this suite checks; review is
+  // covered in artwork-security.contract.test.ts.
+  await getRepository().campaign.update(CAMPAIGN, { participationPolicy: { ...originalPolicy, maxArtworksPerUser: 0, moderationEnabled: false } });
 });
 
 async function withPolicy<T>(patch: Partial<Campaign["participationPolicy"]>, fn: () => Promise<T>): Promise<T> {
@@ -177,7 +180,11 @@ describe("Visibility and ownership (server-enforced)", () => {
     expect((await likeArtwork(req(`/api/artworks/${art.id}/like`, { method: "POST", cookie: fan2 }), ctx(art.id))).status).toBe(404);
 
     await publish(fan1, art.id, "unlisted");
-    expect((await get(art.id)).status).toBe(200); // link access
+    // WS-09: the id alone no longer opens an unlisted artwork; its share link does.
+    expect((await get(art.id)).status).toBe(404);
+    const { artwork: mine } = await body<{ artwork: { shareUrl: string } }>(await get(art.id, fan1));
+    const viaLink = await getArtwork(req(`/api/artworks/${art.id}?${mine.shareUrl.split("?")[1]}`), ctx(art.id));
+    expect(viaLink.status).toBe(200);
     expect((await gallery()).artworks.some((a) => a.id === art.id)).toBe(false);
 
     await publish(fan1, art.id, "public");
@@ -275,14 +282,20 @@ describe("Likes and reports", () => {
     expect((await likeArtwork(req(`/api/artworks/${art.id}/like`, { method: "POST" }), ctx(art.id))).status).toBe(401);
   });
 
-  it("a reported artwork is hidden from the gallery and from others' direct links; creator and admin still see it", async () => {
+  it("a report alone hides nothing; once a moderator hides it, it is gone from the gallery and others' direct links; creator and admin still see it", async () => {
     const art = await create(fan1);
     await publish(fan1, art.id);
-    // Creators cannot report their own work (it would only lock them out).
+    // Creators cannot report their own work.
     expect((await flagArtwork(req(`/api/artworks/${art.id}/flag`, { method: "POST", cookie: fan1, body: { reason: "x" } }), ctx(art.id))).status).toBe(400);
     expect((await flagArtwork(req(`/api/artworks/${art.id}/flag`, { method: "POST", body: {} }), ctx(art.id))).status).toBe(401);
 
-    expect((await flagArtwork(req(`/api/artworks/${art.id}/flag`, { method: "POST", cookie: fan2, body: { reason: "spam" } }), ctx(art.id))).status).toBe(200);
+    // WS-09: the report is recorded (201) and the artwork stays listed and viewable.
+    expect((await flagArtwork(req(`/api/artworks/${art.id}/flag`, { method: "POST", cookie: fan2, body: { reason: "spam" } }), ctx(art.id))).status).toBe(201);
+    expect((await gallery()).artworks.some((a) => a.id === art.id)).toBe(true);
+    expect((await get(art.id)).status).toBe(200);
+
+    const hide = await moderate(req(`/api/moderation/artworks/${art.id}`, { method: "POST", cookie: admin, body: { action: "hide" } }), ctx(art.id));
+    expect(hide.status).toBe(200);
     expect((await gallery()).artworks.some((a) => a.id === art.id)).toBe(false);
     expect((await get(art.id)).status).toBe(404);
     expect((await get(art.id, fan2)).status).toBe(404);

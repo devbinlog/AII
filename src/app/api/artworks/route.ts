@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { getRepository } from "@/lib/repository";
 import { getRequestSession } from "@/lib/auth/request-session";
 import { validateArtworkTitle, validateCustomization } from "@/lib/fan/artwork-input";
+import { toArtworkResponse } from "@/lib/auth/artwork-access";
 
 function error(code: string, status: number, message: string) {
   return NextResponse.json({ ok: false, error: { code, message } }, { status });
@@ -64,7 +65,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const artwork = await repo.artwork.create({
+    const created = await repo.artwork.create({
       campaignId: campaign.id,
       experienceVersionId: version.id,
       title: title.value,
@@ -73,7 +74,7 @@ export async function POST(req: NextRequest) {
       ...(!session && typeof body.sessionToken === "string" ? { sessionToken: body.sessionToken.slice(0, 200) } : {}),
     });
 
-    return NextResponse.json({ ok: true, artwork }, { status: 201 });
+    return NextResponse.json({ ok: true, artwork: toArtworkResponse(created, session) }, { status: 201 });
   } catch {
     // Never echo internal error text to the client.
     return error("ERROR", 500, "Failed to create artwork");

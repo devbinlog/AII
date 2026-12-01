@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { getRepository } from "@/lib/repository";
 import { getRequestSession } from "@/lib/auth/request-session";
 import { canViewArtwork } from "@/lib/auth/artwork-access";
+import { shareTokenFromRequest } from "@/lib/fan/share-token";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -15,7 +16,7 @@ async function handle(req: NextRequest, ctx: RouteContext, action: "like" | "unl
   const repo = getRepository();
   const artwork = await repo.artwork.findById(id);
   // Artworks the caller cannot see are reported as not found (no existence leak)
-  if (!artwork || !canViewArtwork(artwork, session)) {
+  if (!artwork || !canViewArtwork(artwork, session, shareTokenFromRequest(req))) {
     return NextResponse.json({ ok: false, error: { code: "NOT_FOUND" } }, { status: 404 });
   }
 

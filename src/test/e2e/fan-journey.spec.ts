@@ -30,14 +30,18 @@ async function apiAs(email: string): Promise<APIRequestContext> {
   return ctx;
 }
 
-/** A live campaign on the published Moonwave experience, owned by Freefallers. */
-async function liveCampaign(): Promise<{ id: string; slug: string; studio: APIRequestContext }> {
+/**
+ * A live campaign on the published Moonwave experience, owned by Freefallers.
+ * Studio campaigns moderate artworks by default; most journeys here check
+ * immediate publishing, so moderation is off unless asked for.
+ */
+async function liveCampaign({ moderation = false } = {}): Promise<{ id: string; slug: string; studio: APIRequestContext }> {
   const studio = await apiAs("studio@freefallers.com");
   const slug = `e2e-fan-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const created = await studio.post("/api/studio/campaigns", { data: { title: `Fan ${slug}`, slug, experienceId: "exp_001" } });
   expect(created.status()).toBe(201);
   const { campaign } = (await created.json()) as { campaign: { id: string; participationPolicy: Record<string, unknown> } };
-  const policy = { ...campaign.participationPolicy, maxArtworksPerUser: 0 };
+  const policy = { ...campaign.participationPolicy, maxArtworksPerUser: 0, moderationEnabled: moderation, autoPublishArtworks: false };
   expect((await studio.patch(`/api/studio/campaigns/${campaign.id}`, { data: { participationPolicy: policy } })).ok()).toBe(true);
   expect((await studio.post(`/api/studio/campaigns/${campaign.id}/status`, { data: { action: "publish" } })).ok()).toBe(true);
   return { id: campaign.id, slug, studio };
@@ -112,11 +116,17 @@ test.describe("Fan journey", () => {
     await page.keyboard.press("ArrowDown");
     await expect(page.getByRole("radio", { name: /Unlisted — only people with the link/ })).toBeChecked();
     await page.getByRole("button", { name: "Publish" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "anyone with the link" })).toBeVisible({ timeout: STEP_TIMEOUT });
+    await expect(page.getByRole("status").filter({ hasText: "anyone with the share link" })).toBeVisible({ timeout: STEP_TIMEOUT });
+    const shareUrl = await page.getByRole("textbox", { name: "Share link" }).inputValue();
+    expect(shareUrl).toMatch(new RegExp(`^/artworks/${artworkId}\\?share=[A-Za-z0-9_-]{43}$`));
 
-    // Unlisted: the link works for anyone, the gallery does not show it.
-    await anon.page.goto(`/artworks/${artworkId}`);
+    // Unlisted: the id alone does not open it; the share link does; the gallery does not show it.
+    expect((await anon.page.goto(`/artworks/${artworkId}`))?.status()).toBe(404);
+    expect((await anon.page.goto(shareUrl))?.status()).toBe(200);
     await expect(anon.page.getByRole("heading", { name: `${title} v2` }).first()).toBeVisible();
+    // Share-link pages are kept out of search engines and do not send the token on as a Referer.
+    await expect(anon.page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+    await expect(anon.page.locator('meta[name="referrer"]')).toHaveAttribute("content", "no-referrer");
     await anon.page.goto(`/campaigns/${slug}/gallery`);
     await expect(anon.page.getByText(`${title} v2`)).toHaveCount(0);
 
@@ -131,6 +141,7 @@ test.describe("Fan journey", () => {
     await page.goto(`/artworks/${artworkId}`);
     await setVisibility("Private");
     expect((await anon.page.goto(`/artworks/${artworkId}`))?.status()).toBe(404);
+    expect((await anon.page.goto(shareUrl))?.status()).toBe(404);
 
     // Public: listed in the gallery.
     await setVisibility("Public");
@@ -163,8 +174,8 @@ test.describe("Fan journey", () => {
     await ctx.close();
   });
 
-  test("a report hides the artwork from the gallery and from others; the creator is told why", async ({ page, browser }) => {
-    const { id: campaignId, slug } = await liveCampaign();
+  test("a report is recorded without hiding anything; a moderator's hide removes it from the gallery and from others; the creator is told why", async ({ page, browser }) => {
+    const { id: campaignId, slug, studio } = await liveCampaign();
     const fan1 = await apiAs("fan1@example.com");
     const title = `Reported ${slug}`;
     const artworkId = await createViaApi(fan1, campaignId, title);
@@ -180,9 +191,26 @@ test.describe("Fan journey", () => {
     await page.getByRole("button", { name: "Report artwork" }).click();
     await dialog.getByLabel(/Reason/).fill("Spam");
     await dialog.getByRole("button", { name: "Submit Report" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "hidden while it is reviewed" })).toBeVisible({ timeout: STEP_TIMEOUT });
+    await expect(page.getByRole("status").filter({ hasText: "moderators will review your report" })).toBeVisible({ timeout: STEP_TIMEOUT });
 
+    // A second report from the same fan is refused politely.
+    await page.getByRole("button", { name: "Report artwork" }).click();
+    await dialog.getByLabel(/Reason/).fill("Spam again");
+    await dialog.getByRole("button", { name: "Submit Report" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "already reported" })).toBeVisible({ timeout: STEP_TIMEOUT });
+
+    // The report alone hides nothing.
     const anon = await anonPage(browser);
+    expect((await anon.page.goto(`/artworks/${artworkId}`))?.status()).toBe(200);
+    await anon.page.goto(`/campaigns/${slug}/gallery`);
+    await expect(anon.page.getByText(title).first()).toBeVisible();
+
+    // The artist's moderator sees the report and hides the artwork.
+    const queue = (await (await studio.get(`/api/moderation/artworks?campaignId=${campaignId}`)).json()) as { reported: { artwork: { id: string } }[] };
+    expect(queue.reported.map((r) => r.artwork.id)).toContain(artworkId);
+    expect((await (await apiAs("fan2@example.com")).post(`/api/moderation/artworks/${artworkId}`, { data: { action: "hide" } })).status()).toBe(403);
+    expect((await studio.post(`/api/moderation/artworks/${artworkId}`, { data: { action: "hide" } })).ok()).toBe(true);
+
     expect((await anon.page.goto(`/artworks/${artworkId}`))?.status()).toBe(404);
     await anon.page.goto(`/campaigns/${slug}/gallery`);
     await expect(anon.page.getByText(title)).toHaveCount(0);
@@ -194,8 +222,67 @@ test.describe("Fan journey", () => {
     const ownerPage = await owner.newPage();
     await signIn(ownerPage, "fan1@example.com");
     await ownerPage.goto(`/artworks/${artworkId}`);
-    await expect(ownerPage.getByText(/reported and is hidden from everyone else/)).toBeVisible();
+    await expect(ownerPage.getByText(/A moderator hid this artwork after reports/)).toBeVisible();
     await owner.close();
+  });
+
+  test("moderated campaign: a published artwork waits for approval, then appears", async ({ page, browser }) => {
+    const { id: campaignId, slug, studio } = await liveCampaign({ moderation: true });
+    await signIn(page, "fan1@example.com");
+    const title = `Reviewed ${slug}`;
+    await page.goto(`/campaigns/${slug}/create`);
+    await page.getByLabel("Artwork Title").fill(title);
+    await page.getByRole("button", { name: "Save Draft" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Draft saved" })).toBeVisible({ timeout: STEP_TIMEOUT });
+    await page.getByRole("button", { name: "Publish" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "waiting for a moderator's review" })).toBeVisible({ timeout: STEP_TIMEOUT });
+
+    const mine = (await (await page.request.get("/api/me/artworks?pageSize=50")).json()) as { artworks: { id: string; campaignId: string }[] };
+    const artworkId = mine.artworks.find((a) => a.campaignId === campaignId)!.id;
+
+    const anon = await anonPage(browser);
+    expect((await anon.page.goto(`/artworks/${artworkId}`))?.status()).toBe(404);
+    await anon.page.goto(`/campaigns/${slug}/gallery`);
+    await expect(anon.page.getByText(title)).toHaveCount(0);
+
+    await page.goto(`/artworks/${artworkId}`);
+    await expect(page.getByText(/Waiting for review — only you can see it/)).toBeVisible();
+
+    const queue = (await (await studio.get(`/api/moderation/artworks?campaignId=${campaignId}`)).json()) as { pending: { id: string }[] };
+    expect(queue.pending.map((a) => a.id)).toContain(artworkId);
+    expect((await studio.post(`/api/moderation/artworks/${artworkId}`, { data: { action: "approve" } })).ok()).toBe(true);
+
+    expect((await anon.page.goto(`/artworks/${artworkId}`))?.status()).toBe(200);
+    await anon.page.goto(`/campaigns/${slug}/gallery`);
+    await expect(anon.page.getByText(title).first()).toBeVisible();
+    await anon.ctx.close();
+  });
+
+  test("the creator resets and stops an unlisted share link", async ({ page, browser }) => {
+    const { id: campaignId } = await liveCampaign();
+    const fan1 = await apiAs("fan1@example.com");
+    const artworkId = await createViaApi(fan1, campaignId, `Shared ${Date.now()}`, "unlisted");
+
+    await signIn(page, "fan1@example.com");
+    await page.goto(`/artworks/${artworkId}`);
+    const linkBox = page.getByRole("textbox", { name: "Share link" });
+    const first = await linkBox.inputValue();
+    const anon = await anonPage(browser);
+    expect((await anon.page.goto(first))?.status()).toBe(200);
+
+    await page.getByRole("button", { name: "Reset link" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "New share link created" })).toBeVisible({ timeout: STEP_TIMEOUT });
+    await expect(linkBox).not.toHaveValue(first, { timeout: STEP_TIMEOUT });
+    const second = await linkBox.inputValue();
+    expect((await anon.page.goto(first))?.status()).toBe(404);
+    expect((await anon.page.goto(second))?.status()).toBe(200);
+
+    await page.getByRole("button", { name: "Stop sharing" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Sharing stopped" })).toBeVisible({ timeout: STEP_TIMEOUT });
+    await expect(linkBox).toHaveCount(0, { timeout: STEP_TIMEOUT });
+    expect((await anon.page.goto(second))?.status()).toBe(404);
+    await expect(page.getByRole("button", { name: "Create share link" })).toBeVisible();
+    await anon.ctx.close();
   });
 
   test("an ended campaign stops new artworks but keeps its gallery", async ({ page }) => {

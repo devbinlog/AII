@@ -126,3 +126,10 @@ Selection: white `Outlines` on torso and head plus brighter opacity; instruments
 - `--aii-stone-deep` darkened `#6B6964 → #666460` so muted text also passes on Paper-2 (4.36 → 4.70).
 - Home and Explore no longer use Freefallers' `#e8192c` for platform chrome (kickers, verified marks, CTAs); it appears only on artist-owned surfaces (covers, artist panel, swatches) via `artist.branding`.
 - Display locale is explicit: `UI_LOCALE = "en-US"`, `DISPLAY_TIME_ZONE = "UTC"` in `src/lib/utils/format.ts`. Storage stays ISO 8601.
+
+## 2026-12-02 — WS-11 contrast follow-up
+
+- `--color-neutral-400` `#7A7A7A → #858585`. It is the quiet-text colour of the dark fan surfaces (campaign, gallery, creator, My Artworks) and sat at 4.39:1 on their `neutral-900` cards. Now 5.1:1 on `neutral-900`, 4.6:1 on `neutral-800`; same lightness as `--aii-stone-mid`.
+- Accent text on dark fan surfaces uses `--aii-signal` (text on dark), not `--color-accent` / Signal at 70 % opacity (3.6 and 2.9:1).
+- Sign-in heading used a hard-coded `#f5f5f0` on Paper (1.05:1, invisible); it now uses `--color-fg`.
+- Freefallers' `#e8192c` on artist-owned dark surfaces stays at 4.1–4.3:1 for 12px text: it is artist branding (see 2026-11-18); open item in docs/design/ws11-frontend-refinement.md.

@@ -170,7 +170,7 @@ export default async function ReleaseDetailPage({ params }: PageProps) {
               {/* Stats row */}
               <div
                 className="mt-8 flex flex-wrap items-center gap-6 text-sm"
-                style={{ color: "rgba(245,245,240,0.4)" }}
+                style={{ color: "rgba(245,245,240,0.62)" }}
               >
                 <div>
                   <span className="font-mono font-bold" style={{ color: "#f5f5f0" }}>

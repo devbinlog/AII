@@ -20,7 +20,7 @@ export default function LoginPage() {
           >
             AII
           </Link>
-          <h1 className="heading-display text-4xl mb-2" style={{ color: "#f5f5f0" }}>
+          <h1 className="heading-display text-4xl mb-2 text-[var(--color-fg)]">
             Sign In
           </h1>
           <p className="text-sm text-[var(--color-fg-muted)]">

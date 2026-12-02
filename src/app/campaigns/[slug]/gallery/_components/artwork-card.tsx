@@ -122,8 +122,8 @@ export function ArtworkCard({ artwork, creatorName, accentColor }: ArtworkCardPr
             type="button"
             onClick={handleLike}
             disabled={isLoading}
-            className="flex items-center gap-1 shrink-0 transition-opacity hover:opacity-70 disabled:opacity-40"
-            style={{ color: liked ? accentColor : "var(--color-neutral-400)" }}
+            className="-my-2 -mr-2 flex min-h-8 min-w-8 items-center justify-center gap-1 shrink-0 px-2 transition-opacity hover:opacity-70 disabled:opacity-40"
+            style={{ color: liked ? accentColor : "var(--color-neutral-300)" }}
             aria-label={liked ? `Unlike artwork (${likeCount} likes)` : `Like artwork (${likeCount} likes)`}
             aria-pressed={liked}
           >

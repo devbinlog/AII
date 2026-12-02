@@ -246,7 +246,7 @@ export default async function ArtistProfilePage({ params }: PageProps) {
               <p className="font-mono text-3xl font-bold" style={{ color: "#f5f5f0" }}>
                 {formatCount(artist.followerCount)}
               </p>
-              <p className="caption-label mt-0.5" style={{ color: "rgba(245,245,240,0.4)" }}>
+              <p className="caption-label mt-0.5" style={{ color: "rgba(245,245,240,0.62)" }}>
                 Followers
               </p>
             </div>
@@ -254,7 +254,7 @@ export default async function ArtistProfilePage({ params }: PageProps) {
               <p className="font-mono text-3xl font-bold" style={{ color: "#f5f5f0" }}>
                 {releases.length}
               </p>
-              <p className="caption-label mt-0.5" style={{ color: "rgba(245,245,240,0.4)" }}>
+              <p className="caption-label mt-0.5" style={{ color: "rgba(245,245,240,0.62)" }}>
                 Releases
               </p>
             </div>
@@ -262,7 +262,7 @@ export default async function ArtistProfilePage({ params }: PageProps) {
               <p className="font-mono text-3xl font-bold" style={{ color: "#f5f5f0" }}>
                 {formatNumber(experiences.reduce((s, e) => s + e.totalPlayCount, 0))}
               </p>
-              <p className="caption-label mt-0.5" style={{ color: "rgba(245,245,240,0.4)" }}>
+              <p className="caption-label mt-0.5" style={{ color: "rgba(245,245,240,0.62)" }}>
                 Experience Plays
               </p>
             </div>
@@ -447,7 +447,7 @@ export default async function ArtistProfilePage({ params }: PageProps) {
                           {campaign.status}
                         </Badge>
                         {campaign.status === "active" && (
-                          <span className="flex items-center gap-1 text-xs text-emerald-500">
+                          <span className="flex items-center gap-1 text-xs text-emerald-700">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                             LIVE
                           </span>

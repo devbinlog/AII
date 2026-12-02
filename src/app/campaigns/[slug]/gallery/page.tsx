@@ -77,7 +77,7 @@ export default async function CampaignGalleryPage({ params, searchParams }: Page
           />
           <p
             className="text-xs font-mono"
-            style={{ color: "rgba(228,73,66,0.7)" }}
+            style={{ color: "var(--aii-signal)" }}
           >
             DEMO DATA — All artworks are fictional
           </p>

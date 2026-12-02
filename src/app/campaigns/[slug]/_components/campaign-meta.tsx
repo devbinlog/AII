@@ -1,6 +1,9 @@
 import type { Campaign, Artist, Experience } from "@/types";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+
+// This section is dark while the page keeps Paper tokens: outline badges get dark-surface colours.
+const DARK_OUTLINE = "border-[color:var(--color-neutral-700)] text-[color:var(--color-neutral-300)]";
 import { formatDate } from "@/lib/utils/format";
 
 interface CampaignMetaProps {
@@ -53,15 +56,15 @@ export function CampaignMeta({ campaign, artist, experience }: CampaignMetaProps
               </p>
               <div className="flex flex-wrap gap-2">
                 {campaign.participationPolicy.allowAnonymousCreate && (
-                  <Badge variant="outline">No Login Required</Badge>
+                  <Badge variant="outline" className={DARK_OUTLINE}>No Login Required</Badge>
                 )}
                 {campaign.participationPolicy.maxArtworksPerUser > 0 && (
-                  <Badge variant="outline">
+                  <Badge variant="outline" className={DARK_OUTLINE}>
                     Max {campaign.participationPolicy.maxArtworksPerUser} per user
                   </Badge>
                 )}
                 {campaign.participationPolicy.moderationEnabled && (
-                  <Badge variant="outline">Moderated</Badge>
+                  <Badge variant="outline" className={DARK_OUTLINE}>Moderated</Badge>
                 )}
               </div>
             </div>

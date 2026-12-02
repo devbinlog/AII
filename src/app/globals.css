@@ -49,7 +49,7 @@
     --color-neutral-700: #2a2a2a;
     --color-neutral-600: #3d3d3d;
     --color-neutral-500: #5c5c5c;
-    --color-neutral-400: #7a7a7a;
+    --color-neutral-400: #858585;  /* quiet text on dark fan surfaces: 5.1 on neutral-900, 4.6 on neutral-800 (was #7a7a7a: 4.39 on neutral-900) */
     --color-neutral-300: #a3a3a3;
     --color-neutral-200: #c8c8c8;
     --color-neutral-100: #e2e2dc;

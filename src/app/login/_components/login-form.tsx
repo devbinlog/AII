@@ -87,7 +87,7 @@ export function LoginForm() {
         className="px-3 py-2 text-xs font-mono border"
         style={{
           borderColor: "rgba(228,73,66,0.3)",
-          color: "rgba(228,73,66,0.7)",
+          color: "var(--aii-signal-deep)",
           backgroundColor: "rgba(228,73,66,0.04)",
         }}
       >

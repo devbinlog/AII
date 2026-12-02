@@ -124,7 +124,7 @@ export default async function StudioDashboardPage() {
       )}
 
       <div className="grid gap-6 xl:grid-cols-2">
-        <Panel title="Campaigns" actions={<Link href="/studio/campaigns" className="text-xs underline underline-offset-4">All</Link>}>
+        <Panel title="Campaigns" actions={<Link href="/studio/campaigns" className="inline-flex min-h-6 items-center text-xs underline underline-offset-4">All campaigns</Link>}>
           {campaigns.length === 0 ? (
             <EmptyState title="No campaigns yet" />
           ) : (
@@ -141,7 +141,7 @@ export default async function StudioDashboardPage() {
           )}
         </Panel>
 
-        <Panel title="Experiences" actions={<Link href="/studio/experiences" className="text-xs underline underline-offset-4">All</Link>}>
+        <Panel title="Experiences" actions={<Link href="/studio/experiences" className="inline-flex min-h-6 items-center text-xs underline underline-offset-4">All experiences</Link>}>
           {experiences.length === 0 ? (
             <EmptyState title="No experiences yet" />
           ) : (
@@ -158,7 +158,7 @@ export default async function StudioDashboardPage() {
           )}
         </Panel>
 
-        <Panel title="Releases" actions={<Link href="/studio/releases" className="text-xs underline underline-offset-4">All</Link>}>
+        <Panel title="Releases" actions={<Link href="/studio/releases" className="inline-flex min-h-6 items-center text-xs underline underline-offset-4">All releases</Link>}>
           {releases.length === 0 ? (
             <EmptyState title="No releases yet" />
           ) : (

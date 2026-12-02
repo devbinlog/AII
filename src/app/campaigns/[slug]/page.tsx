@@ -150,7 +150,7 @@ export default async function CampaignLandingPage({ params }: PageProps) {
           />
           <p
             className="text-xs font-mono"
-            style={{ color: "rgba(228,73,66,0.7)" }}
+            style={{ color: "var(--aii-signal)" }}
           >
             DEMO DATA — This campaign and all data are fictional
           </p>

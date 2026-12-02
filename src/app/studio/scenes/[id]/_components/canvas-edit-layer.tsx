@@ -331,6 +331,7 @@ export const CanvasEditLayer = memo(function CanvasEditLayer({
     <div
       ref={rootRef}
       data-scene-canvas=""
+      role="application"
       tabIndex={active ? 0 : -1}
       aria-label="Scene canvas. Click an object to select it and drag to move it. Arrow keys move the selection, Shift for larger steps. Escape clears the selection."
       aria-disabled={!active}

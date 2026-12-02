@@ -154,7 +154,7 @@ export function CampaignHero({ campaign, artist: _artist, experience }: Campaign
             </p>
             <p
               className="caption-label mt-0.5"
-              style={{ color: "rgba(245,245,240,0.4)" }}
+              style={{ color: "rgba(245,245,240,0.62)" }}
             >
               Participants
             </p>
@@ -168,7 +168,7 @@ export function CampaignHero({ campaign, artist: _artist, experience }: Campaign
             </p>
             <p
               className="caption-label mt-0.5"
-              style={{ color: "rgba(245,245,240,0.4)" }}
+              style={{ color: "rgba(245,245,240,0.62)" }}
             >
               Artworks
             </p>
@@ -183,7 +183,7 @@ export function CampaignHero({ campaign, artist: _artist, experience }: Campaign
               </p>
               <p
                 className="caption-label mt-0.5"
-                style={{ color: "rgba(245,245,240,0.4)" }}
+                style={{ color: "rgba(245,245,240,0.62)" }}
               >
                 Ends
               </p>

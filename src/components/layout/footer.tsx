@@ -14,18 +14,12 @@ export function Footer() {
             </p>
           </div>
 
-          <nav className="flex flex-wrap gap-4 text-xs text-[var(--color-fg-muted)]" aria-label="Footer navigation">
-            <Link href="/explore" className="hover:text-[var(--color-fg)] transition-colors">
+          <nav className="flex flex-wrap gap-x-4 text-xs text-[var(--color-fg-muted)]" aria-label="Footer navigation">
+            <Link href="/explore" className="inline-flex min-h-6 items-center hover:text-[var(--color-fg)] transition-colors">
               Explore
             </Link>
-            <Link href="/studio" className="hover:text-[var(--color-fg)] transition-colors">
+            <Link href="/studio" className="inline-flex min-h-6 items-center hover:text-[var(--color-fg)] transition-colors">
               Artist Studio
-            </Link>
-            <Link href="/terms" className="hover:text-[var(--color-fg)] transition-colors">
-              Terms
-            </Link>
-            <Link href="/privacy" className="hover:text-[var(--color-fg)] transition-colors">
-              Privacy
             </Link>
           </nav>
         </div>

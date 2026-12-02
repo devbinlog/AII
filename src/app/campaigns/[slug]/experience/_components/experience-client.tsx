@@ -444,7 +444,7 @@ export function ExperienceClient({
                   </button>
                   <p
                     className="mt-4 text-xs"
-                    style={{ color: "var(--color-neutral-600)" }}
+                    style={{ color: "var(--color-neutral-400)" }}
                   >
                     Press Space to play/pause · F for fullscreen
                   </p>

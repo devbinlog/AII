@@ -60,10 +60,7 @@ export default async function CampaignExperiencePage({ params }: PageProps) {
   return (
     <>
       {/* Demo Mode server-rendered badge (visible before client hydrates) */}
-      <div
-        className="sr-only"
-        aria-label="This page is running in Demo Mode with simulated audio"
-      />
+      <p className="sr-only">This page is running in Demo Mode with simulated audio.</p>
       <ExperienceClient
         slug={slug}
         experienceTitle={experience.title}

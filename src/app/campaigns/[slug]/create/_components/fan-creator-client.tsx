@@ -649,12 +649,12 @@ export function FanCreatorClient({
           >
             Creator
           </span>
-          <span
+          <h1
             className="font-semibold text-sm truncate"
             style={{ color: "var(--color-neutral-200)" }}
           >
             {campaign.title}
-          </span>
+          </h1>
         </div>
 
         <div className="flex items-center gap-2">
@@ -673,10 +673,12 @@ export function FanCreatorClient({
       </header>
 
       {/* Main content: left panel + right canvas */}
-      <div className="flex flex-1 overflow-hidden">
+      {/* Below md the preview sits on top (sticky under the fixed navbar) and the
+          editing panel follows; from md up: panel left, preview right. */}
+      <div className="flex flex-1 flex-col md:flex-row md:overflow-hidden">
         {/* ── Left Panel ────────────────────────────────────────── */}
         <aside
-          className="w-80 shrink-0 flex flex-col border-r overflow-y-auto"
+          className="w-full md:w-80 shrink-0 flex flex-col md:border-r md:overflow-y-auto"
           style={{ borderColor: "var(--color-neutral-800)" }}
         >
           {/* Title input */}
@@ -718,8 +720,10 @@ export function FanCreatorClient({
                 {sortedScenes.map((s, idx) => (
                   <button
                     key={s.sceneId}
+                    type="button"
+                    aria-pressed={idx === currentSceneIdx}
                     onClick={() => setCurrentSceneIdx(idx)}
-                    className="px-3 py-1 rounded text-xs font-mono font-semibold transition-colors"
+                    className="min-h-8 px-3 rounded text-xs font-mono font-semibold transition-colors"
                     style={{
                       backgroundColor:
                         idx === currentSceneIdx
@@ -754,7 +758,7 @@ export function FanCreatorClient({
                   onClick={handleUndo}
                   disabled={undoStack.length === 0}
                   title="Undo (Ctrl+Z)"
-                  className="text-xs font-mono px-2 py-0.5 rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="min-h-8 text-xs font-mono px-2.5 rounded disabled:opacity-40 disabled:cursor-not-allowed"
                   style={{
                     color: "var(--color-neutral-400)",
                     border: "1px solid var(--color-neutral-700)",
@@ -767,7 +771,7 @@ export function FanCreatorClient({
                   onClick={handleRedo}
                   disabled={redoStack.length === 0}
                   title="Redo (Ctrl+Shift+Z)"
-                  className="text-xs font-mono px-2 py-0.5 rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="min-h-8 text-xs font-mono px-2.5 rounded disabled:opacity-40 disabled:cursor-not-allowed"
                   style={{
                     color: "var(--color-neutral-400)",
                     border: "1px solid var(--color-neutral-700)",
@@ -776,8 +780,9 @@ export function FanCreatorClient({
                   Redo
                 </button>
                 <button
+                  type="button"
                   onClick={handleResetAll}
-                  className="text-xs font-mono px-2 py-0.5 rounded"
+                  className="min-h-8 text-xs font-mono px-2.5 rounded"
                   style={{
                     color: "var(--color-neutral-400)",
                     border: "1px solid var(--color-neutral-700)",
@@ -791,7 +796,7 @@ export function FanCreatorClient({
             {editableParameters.length === 0 ? (
               <p
                 className="text-sm"
-                style={{ color: "var(--color-neutral-500)" }}
+                style={{ color: "var(--color-neutral-400)" }}
               >
                 No editable parameters for this experience.
               </p>
@@ -815,7 +820,7 @@ export function FanCreatorClient({
                 ).length === 0 && (
                   <p
                     className="text-sm"
-                    style={{ color: "var(--color-neutral-500)" }}
+                    style={{ color: "var(--color-neutral-400)" }}
                   >
                     No parameters for this scene.
                   </p>
@@ -905,7 +910,7 @@ export function FanCreatorClient({
             {!isLoggedIn && (
               <p
                 className="mb-3 text-xs"
-                style={{ color: "var(--color-neutral-500)" }}
+                style={{ color: "var(--color-neutral-400)" }}
               >
                 Sign in to save your artwork. You can still create and export.
               </p>
@@ -940,9 +945,12 @@ export function FanCreatorClient({
         </aside>
 
         {/* ── Right Panel (Canvas) ──────────────────────────────── */}
-        <main className="flex-1 flex flex-col min-w-0">
+        <main
+          className="order-first md:order-none sticky top-14 z-10 md:static md:z-auto flex-none md:flex-1 flex flex-col min-w-0 border-b md:border-b-0"
+          style={{ backgroundColor: "var(--color-neutral-950)", borderColor: "var(--color-neutral-800)" }}
+        >
           {/* Canvas area */}
-          <div className="flex-1 flex items-center justify-center p-4" style={{ minHeight: 0 }}>
+          <div className="flex-1 flex items-center justify-center p-3 md:p-4" style={{ minHeight: 0 }}>
             <div
               className="relative overflow-hidden rounded"
               style={{
@@ -963,7 +971,7 @@ export function FanCreatorClient({
                 <div className="absolute inset-0 flex items-center justify-center">
                   <span
                     className="text-xs font-mono"
-                    style={{ color: "var(--color-neutral-500)" }}
+                    style={{ color: "var(--color-neutral-400)" }}
                   >
                     Loading...
                   </span>
@@ -974,7 +982,7 @@ export function FanCreatorClient({
 
           {/* Playback controls */}
           <div
-            className="px-6 py-4 border-t flex items-center gap-4 flex-wrap"
+            className="px-4 py-2 md:px-6 md:py-4 border-t flex items-center gap-x-4 gap-y-2 flex-wrap"
             style={{ borderColor: "var(--color-neutral-800)" }}
           >
             {/* Play/Pause */}
@@ -1008,11 +1016,12 @@ export function FanCreatorClient({
                   min={0}
                   max={currentSchemaDuration}
                   step={100}
+                  aria-label="Playback position"
                   value={snapshot.elapsedMs}
                   onChange={(e) => {
                     runtimeRef.current?.seek(parseFloat(e.target.value));
                   }}
-                  className="flex-1 h-1 cursor-pointer"
+                  className="flex-1 h-6 cursor-pointer"
                   style={{ accentColor: "var(--color-accent)" }}
                 />
                 <span
@@ -1027,7 +1036,7 @@ export function FanCreatorClient({
             {/* Status info */}
             <div
               className="flex gap-3 items-center font-mono text-xs ml-auto"
-              style={{ color: "var(--color-neutral-500)" }}
+              style={{ color: "var(--color-neutral-400)" }}
             >
               <span>{snapshot.fps} fps</span>
               <span

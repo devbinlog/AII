@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { EditableParameter } from "@/types/domain";
 
 // ============================================================
@@ -66,6 +66,8 @@ export function ParameterEditor({
   // visibly disabled, so a drag during hydration is never silently reset.
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
+  // The visible label names the main control; a paired field gets its own name.
+  const controlId = useId();
 
   return (
     <div
@@ -77,6 +79,7 @@ export function ParameterEditor({
       {/* Label row */}
       <div className="flex items-center justify-between">
         <label
+          htmlFor={controlId}
           className="text-sm font-semibold"
           style={{ color: "var(--color-neutral-100)" }}
         >
@@ -86,7 +89,8 @@ export function ParameterEditor({
           onClick={() => onReset(param.id)}
           disabled={isDefault}
           aria-label={`Reset ${param.label}`}
-          className="text-xs font-mono px-2 py-0.5 rounded transition-opacity disabled:opacity-30"
+          type="button"
+          className="min-h-8 text-xs font-mono px-2.5 rounded transition-opacity disabled:opacity-30"
           style={{
             color: "var(--color-neutral-400)",
             border: "1px solid var(--color-neutral-700)",
@@ -101,6 +105,8 @@ export function ParameterEditor({
       {/* Control by type */}
       {param.type === "color" && (
         <ColorInput
+          id={controlId}
+          label={param.label}
           value={typeof value === "string" ? value : String(param.defaultValue)}
           onChange={handleChange}
         />
@@ -108,6 +114,8 @@ export function ParameterEditor({
 
       {param.type === "number" && (
         <NumberInput
+          id={controlId}
+          label={param.label}
           value={typeof value === "number" ? value : Number(param.defaultValue)}
           {...(param.min !== undefined ? { min: param.min } : {})}
           {...(param.max !== undefined ? { max: param.max } : {})}
@@ -117,6 +125,7 @@ export function ParameterEditor({
 
       {param.type === "text" && (
         <TextInput
+          id={controlId}
           value={typeof value === "string" ? value : String(param.defaultValue)}
           onChange={handleChange}
         />
@@ -124,6 +133,7 @@ export function ParameterEditor({
 
       {param.type === "select" && (
         <SelectInput
+          id={controlId}
           value={typeof value === "string" ? value : String(param.defaultValue)}
           options={param.options ?? []}
           onChange={handleChange}
@@ -134,7 +144,7 @@ export function ParameterEditor({
       {/* Meta info */}
       <p
         className="text-xs font-mono"
-        style={{ color: "var(--color-neutral-500)" }}
+        style={{ color: "var(--color-neutral-400)" }}
       >
         {param.id} · {param.property}
       </p>
@@ -158,48 +168,55 @@ function inputBaseStyle(): React.CSSProperties {
 // ── Color ─────────────────────────────────────────────────────
 
 interface ColorInputProps {
+  id: string;
+  label: string;
   value: string;
   onChange: (v: unknown) => void;
 }
 
-function ColorInput({ value, onChange }: ColorInputProps) {
+const FULL_HEX = /^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/;
+
+function ColorInput({ id, label, value, onChange }: ColorInputProps) {
+  // The hex field keeps what is being typed; only a complete colour is applied.
+  const [draft, setDraft] = useState(value);
+  const [editing, setEditing] = useState(false);
+  const shown = editing ? draft : value;
+  const invalid = editing && draft.trim() !== "" && !FULL_HEX.test(draft.trim());
   return (
     <div className="flex items-center gap-2">
       <input
+        id={id}
         type="color"
-        value={value}
+        value={/^#[0-9A-Fa-f]{6}$/.test(value) ? value : "#000000"}
         onChange={(e) => onChange(e.target.value)}
-        className="w-10 h-10 rounded cursor-pointer border-0 p-0"
+        className="w-10 h-10 shrink-0 rounded cursor-pointer border-0 p-0"
         style={{
           backgroundColor: "transparent",
         }}
       />
       <input
         type="text"
-        value={value}
-        maxLength={9}
+        aria-label={`${label} hex value`}
+        aria-invalid={invalid || undefined}
+        value={shown}
+        maxLength={7}
+        spellCheck={false}
+        autoComplete="off"
+        onFocus={() => {
+          setDraft(value);
+          setEditing(true);
+        }}
         onChange={(e) => {
-          const raw = e.target.value.trim();
-          // Allow typing in progress — only commit valid hex
-          if (/^#[0-9A-Fa-f]{0,8}$/.test(raw)) {
-            if (/^#[0-9A-Fa-f]{3}$|^#[0-9A-Fa-f]{6}$|^#[0-9A-Fa-f]{8}$/.test(raw)) {
-              onChange(raw);
-            } else {
-              // Pass as-is but don't validate yet — user may still be typing
-              // We won't call onChange with invalid value; just let the input be uncontrolled visually
-            }
-          }
+          const raw = e.target.value;
+          setDraft(raw);
+          if (FULL_HEX.test(raw.trim())) onChange(raw.trim());
         }}
-        onBlur={(e) => {
-          const raw = e.target.value.trim();
-          if (/^#[0-9A-Fa-f]{6}$/.test(raw) || /^#[0-9A-Fa-f]{3}$/.test(raw)) {
-            onChange(raw);
-          } else {
-            // Revert to last valid value by not calling onChange
-          }
+        onBlur={() => {
+          // An incomplete value is dropped; the last applied colour stays.
+          setEditing(false);
         }}
-        className="flex-1 px-2 py-1.5 rounded text-sm font-mono"
-        style={inputBaseStyle()}
+        className="flex-1 min-w-0 px-2 py-1.5 rounded text-sm font-mono"
+        style={{ ...inputBaseStyle(), ...(invalid ? { borderColor: "var(--color-accent)" } : {}) }}
         placeholder="#e8192c"
       />
     </div>
@@ -209,29 +226,33 @@ function ColorInput({ value, onChange }: ColorInputProps) {
 // ── Number ────────────────────────────────────────────────────
 
 interface NumberInputProps {
+  id: string;
+  label: string;
   value: number;
   min?: number;
   max?: number;
   onChange: (v: unknown) => void;
 }
 
-function NumberInput({ value, min = 0, max = 1, onChange }: NumberInputProps) {
+function NumberInput({ id, label, value, min = 0, max = 1, onChange }: NumberInputProps) {
   const step = max - min <= 1 ? 0.01 : 1;
 
   return (
     <div className="flex items-center gap-2">
       <input
+        id={id}
         type="range"
         min={min}
         max={max}
         step={step}
         value={value}
         onChange={(e) => onChange(parseFloat(e.target.value))}
-        className="flex-1 h-1 cursor-pointer"
+        className="flex-1 h-6 cursor-pointer"
         style={{ accentColor: "var(--color-accent)" }}
       />
       <input
         type="number"
+        aria-label={`${label} value`}
         min={min}
         max={max}
         step={step}
@@ -250,14 +271,16 @@ function NumberInput({ value, min = 0, max = 1, onChange }: NumberInputProps) {
 // ── Text ──────────────────────────────────────────────────────
 
 interface TextInputProps {
+  id: string;
   value: string;
   onChange: (v: unknown) => void;
 }
 
-function TextInput({ value, onChange }: TextInputProps) {
+function TextInput({ id, value, onChange }: TextInputProps) {
   return (
     <div className="flex flex-col gap-1">
       <input
+        id={id}
         type="text"
         value={value}
         maxLength={100}
@@ -268,7 +291,7 @@ function TextInput({ value, onChange }: TextInputProps) {
       />
       <span
         className="text-xs font-mono text-right"
-        style={{ color: "var(--color-neutral-500)" }}
+        style={{ color: "var(--color-neutral-400)" }}
       >
         {value.length}/100
       </span>
@@ -279,14 +302,16 @@ function TextInput({ value, onChange }: TextInputProps) {
 // ── Select ────────────────────────────────────────────────────
 
 interface SelectInputProps {
+  id: string;
   value: string;
   options: string[];
   onChange: (v: unknown) => void;
 }
 
-function SelectInput({ value, options, onChange }: SelectInputProps) {
+function SelectInput({ id, value, options, onChange }: SelectInputProps) {
   return (
     <select
+      id={id}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       className="w-full px-2 py-1.5 rounded text-sm cursor-pointer"

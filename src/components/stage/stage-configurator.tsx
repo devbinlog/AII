@@ -37,6 +37,7 @@ import {
 } from "@/lib/stage";
 import { studioFetch, describeDetails } from "@/components/studio/client-api";
 import { FormMessage } from "@/components/studio/ui";
+import { useUnsavedChanges } from "@/components/studio/use-unsaved-changes";
 import { formatTime } from "@/lib/utils/format";
 import { LineupSelect } from "./lineup-select";
 
@@ -113,6 +114,7 @@ export function StageConfigurator({
   useEffect(() => setWebgl(hasWebGL()), []);
 
   const dirty = JSON.stringify(layout.items) !== savedJson;
+  useUnsavedChanges(canEdit && dirty);
   const selected = layout.items.find((i) => i.id === selectedId) ?? null;
 
   const onDragStart = useCallback(() => {
@@ -295,7 +297,7 @@ export function StageConfigurator({
       )}
 
       {/* Status bar: draft save state + public state */}
-      <div className="flex flex-wrap items-center gap-2 border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-3 py-2 text-sm" aria-label="Layout status">
+      <div className="flex flex-wrap items-center gap-2 border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-3 py-2 text-sm" role="group" aria-label="Layout status">
         <span className="flex items-center gap-2 text-xs font-mono" aria-live="polite">
           <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: dirty ? "var(--stage-amber)" : "var(--stage-cyan)" }} />
           {dirty ? "Unsaved changes" : savedTime ? `Saved ${savedTime}` : "Default layout"}

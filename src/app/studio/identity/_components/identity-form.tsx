@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { FormMessage, Panel, Select, TextArea } from "@/components/studio/ui";
+import { FormMessage, Panel, SaveIndicator, Select, TextArea } from "@/components/studio/ui";
+import { useUnsavedChanges } from "@/components/studio/use-unsaved-changes";
 import { describeDetails, studioFetch } from "@/components/studio/client-api";
 import { ArtistLogo } from "@/components/brand/artist-logo";
 import {
@@ -100,19 +101,28 @@ export function IdentityForm({ artist, canEdit }: { artist: Artist; canEdit: boo
   };
   const shownName = brandName(branding, name || "Artist");
 
+  const payload = {
+    name,
+    bio,
+    genre: genre.split(",").map((g) => g.trim()).filter(Boolean),
+    branding: { ...branding, motionPreset: motion },
+    socialLinks: social,
+  };
+  const current = JSON.stringify(payload);
+  // What the server has stored; dirty = the form differs from it.
+  const [savedSnapshot, setSavedSnapshot] = useState(current);
+  const dirty = canEdit && current !== savedSnapshot;
+  useUnsavedChanges(dirty);
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     setResult(null);
-    const res = await studioFetch("/api/studio/artist", "PATCH", {
-      name,
-      bio,
-      genre: genre.split(",").map((g) => g.trim()).filter(Boolean),
-      branding: { ...branding, motionPreset: motion },
-      socialLinks: social,
-    });
+    const sent = current;
+    const res = await studioFetch("/api/studio/artist", "PATCH", payload);
     setSaving(false);
     if (res.ok) {
+      setSavedSnapshot(sent);
       setResult({ ok: true, message: "Saved. Your public profile is updated." });
       router.refresh();
     } else {
@@ -282,7 +292,8 @@ export function IdentityForm({ artist, canEdit }: { artist: Artist; canEdit: boo
       </fieldset>
 
       <div className="flex flex-wrap items-center justify-end gap-3">
-        <div className="mr-auto min-w-0">
+        <div className="mr-auto flex min-w-0 flex-col gap-2">
+          {canEdit && <SaveIndicator dirty={dirty} failed={result !== null && !result.ok} />}
           <FormMessage result={result} />
         </div>
         {canEdit && (

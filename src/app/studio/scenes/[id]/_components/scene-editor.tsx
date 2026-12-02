@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { FormMessage } from "@/components/studio/ui";
+import { useUnsavedChanges } from "@/components/studio/use-unsaved-changes";
 import { describeDetails, studioFetch } from "@/components/studio/client-api";
 import {
   OBJECT_KIND_LABELS,
@@ -73,13 +74,8 @@ export function SceneEditor({ scene, images, accent }: { scene: Scene; images: {
     return () => window.removeEventListener("keydown", onKey);
   }, [undo, redo]);
 
-  // Warn before leaving with unsaved changes
-  useEffect(() => {
-    if (!dirty) return;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [dirty]);
+  // Reload / tab close, in-app links and browser Back all ask before unsaved edits are lost.
+  useUnsavedChanges(dirty);
 
   const sortedObjects = useMemo(() => [...schema.objects].sort((a, b) => b.transform.z - a.transform.z), [schema.objects]);
   const selected = schema.objects.find((o) => o.id === selectedId) ?? null;
@@ -199,6 +195,7 @@ export function SceneEditor({ scene, images, accent }: { scene: Scene; images: {
 
   return (
     <div className="flex flex-col gap-4">
+      <h1 className="sr-only">Scene editor: {name || "Untitled scene"}</h1>
       <div className="flex flex-wrap items-center gap-3">
         <Link href="/studio/scenes" className="text-xs text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]">← Scenes</Link>
         <label htmlFor="scene-name" className="sr-only">Scene name</label>

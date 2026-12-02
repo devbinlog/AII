@@ -48,8 +48,12 @@ normally. When the page is clean, a Back from the marker passes straight through
 no Back press is swallowed (E2E: "a clean editor never swallows a Back press").
 Forward needs no guard: pushing the marker drops forward history.
 
-Known trade-off: after leaving an edited page by a link, the history keeps that
-page's marker entry; Back returns to the page once and the next Back continues.
+After leaving an edited page by a link, the history keeps that page's marker
+entry. Back from the next page lands on it (the page mounts clean and re-arms),
+and the following Back passes straight through to the page before: one stop per
+page, as without the guard. Checked 2026-12-02 with an ad-hoc probe: history grows
+by exactly one entry however often dirty toggles, dismissed Backs add nothing, no
+spontaneous navigation, reload and tab close still prompt (beforeunload).
 
 ## Open items (not changed)
 

@@ -48,7 +48,7 @@ export default async function MyArtworksPage() {
         <div className="max-w-[var(--container-2xl)] mx-auto px-6 py-12">
           <p
             className="font-mono text-xs font-semibold uppercase tracking-widest mb-4"
-            style={{ color: "var(--color-accent)" }}
+            style={{ color: "var(--aii-signal)" }}
           >
             My Artworks
           </p>

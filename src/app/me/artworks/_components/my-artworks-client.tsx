@@ -1,10 +1,12 @@
 "use client";
 
 import { formatDate } from "@/lib/utils/format";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { FanArtwork, ArtworkPermission, ArtworkStatus } from "@/types/domain";
+import { ModalDialog } from "@/components/ui/modal-dialog";
+import { ownerArtworkState, type OwnerArtworkState } from "@/lib/fan/owner-state";
 
 interface MyArtworksClientProps {
   initialArtworks: FanArtwork[];
@@ -103,10 +105,12 @@ export function MyArtworksClient({ initialArtworks, campaignSlugMap }: MyArtwork
         {tabs.map((tab) => (
           <button
             key={tab}
+            type="button"
+            aria-pressed={activeTab === tab}
             onClick={() => setActiveTab(tab)}
             className="shrink-0 whitespace-nowrap px-4 py-2.5 text-sm font-medium capitalize transition-colors"
             style={{
-              color: activeTab === tab ? "var(--color-neutral-50)" : "var(--color-neutral-500)",
+              color: activeTab === tab ? "var(--color-neutral-50)" : "var(--color-neutral-400)",
               borderBottom: activeTab === tab ? "2px solid var(--color-accent)" : "2px solid transparent",
               marginBottom: "-1px",
             }}
@@ -114,7 +118,7 @@ export function MyArtworksClient({ initialArtworks, campaignSlugMap }: MyArtwork
             {tab === "all" ? "All" : STATUS_LABEL[tab as ArtworkStatus]}
             <span
               className="ml-2 text-xs px-1.5 py-0.5 rounded-full font-mono"
-              style={{ backgroundColor: "var(--color-neutral-900)", color: "var(--color-neutral-400)" }}
+              style={{ backgroundColor: "var(--color-neutral-900)", color: "var(--color-neutral-300)" }}
             >
               {counts[tab]}
             </span>
@@ -124,6 +128,7 @@ export function MyArtworksClient({ initialArtworks, campaignSlugMap }: MyArtwork
 
       {error && (
         <div
+          role="alert"
           className="mb-6 px-4 py-3 rounded text-sm"
           style={{ backgroundColor: "rgba(228,73,66,0.1)", border: "1px solid rgba(228,73,66,0.3)", color: "var(--color-accent)" }}
         >
@@ -132,7 +137,7 @@ export function MyArtworksClient({ initialArtworks, campaignSlugMap }: MyArtwork
       )}
 
       {filtered.length === 0 ? (
-        <p className="text-center py-16 text-sm" style={{ color: "var(--color-neutral-500)" }}>
+        <p className="text-center py-16 text-sm" style={{ color: "var(--color-neutral-400)" }}>
           No artworks in this category.
         </p>
       ) : (
@@ -152,26 +157,33 @@ export function MyArtworksClient({ initialArtworks, campaignSlugMap }: MyArtwork
 
       {/* Delete confirmation modal */}
       {deletingId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: "rgba(0,0,0,0.75)" }}>
-          <div
-            className="w-full max-w-sm rounded-xl p-6"
-            style={{ backgroundColor: "var(--color-neutral-900)", border: "1px solid var(--color-neutral-800)" }}
-          >
-            <h3 className="text-lg font-bold mb-2" style={{ color: "var(--color-neutral-50)" }}>
+        <ModalDialog
+          alert
+          onClose={() => setDeletingId(null)}
+          busy={isPending}
+          labelledBy="delete-artwork-title"
+          describedBy="delete-artwork-desc"
+          className="max-w-sm rounded-xl"
+          style={{ backgroundColor: "var(--color-neutral-900)", border: "1px solid var(--color-neutral-800)" }}
+        >
+            <h3 id="delete-artwork-title" className="text-lg font-bold mb-2" style={{ color: "var(--color-neutral-50)" }}>
               Delete artwork?
             </h3>
-            <p className="text-sm mb-6" style={{ color: "var(--color-neutral-400)" }}>
+            <p id="delete-artwork-desc" className="text-sm mb-6" style={{ color: "var(--color-neutral-400)" }}>
               This action cannot be undone. The artwork will be permanently removed.
             </p>
             <div className="flex gap-3">
               <button
+                type="button"
                 onClick={() => setDeletingId(null)}
+                disabled={isPending}
                 className="flex-1 px-4 py-2 rounded text-sm font-medium"
                 style={{ backgroundColor: "var(--color-neutral-800)", color: "var(--color-neutral-200)" }}
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={() => confirmDelete(deletingId)}
                 disabled={isPending}
                 className="flex-1 px-4 py-2 rounded text-sm font-semibold"
@@ -180,8 +192,7 @@ export function MyArtworksClient({ initialArtworks, campaignSlugMap }: MyArtwork
                 {isPending ? "Deleting…" : "Delete"}
               </button>
             </div>
-          </div>
-        </div>
+        </ModalDialog>
       )}
     </div>
   );
@@ -201,14 +212,34 @@ interface ArtworkCardProps {
 
 function ArtworkCard({ artwork, campaignSlug, onVisibilityChange, onDelete, isPending }: ArtworkCardProps) {
   const [showPermMenu, setShowPermMenu] = useState(false);
-
-  const statusColor: Record<ArtworkStatus, string> = {
-    draft: "var(--color-neutral-500)",
-    saved: "#3b82f6",
-    published: "#22c55e",
-    flagged: "#f59e0b",
-    removed: "var(--color-accent)",
+  const permRef = useRef<HTMLDivElement>(null);
+  const state = ownerArtworkState(artwork);
+  const toneColor: Record<OwnerArtworkState["tone"], string> = {
+    neutral: "var(--color-neutral-300)",
+    info: "#60a5fa",
+    success: "#22c55e",
+    warning: "#f59e0b",
+    danger: "var(--aii-signal)",
   };
+
+  // The visibility menu closes on Escape (focus back on its button) and on a click elsewhere.
+  useEffect(() => {
+    if (!showPermMenu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setShowPermMenu(false);
+      permRef.current?.querySelector<HTMLButtonElement>("button[aria-haspopup]")?.focus();
+    };
+    const onDown = (e: PointerEvent) => {
+      if (!permRef.current?.contains(e.target as Node)) setShowPermMenu(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [showPermMenu]);
 
   const permissions: ArtworkPermission[] = ["public", "unlisted", "private"];
 
@@ -237,16 +268,16 @@ function ArtworkCard({ artwork, campaignSlug, onVisibilityChange, onDelete, isPe
                 <path d="M21 15l-5-5L5 21" />
               </svg>
             </div>
-            <p className="text-xs" style={{ color: "var(--color-neutral-600)" }}>No preview</p>
+            <p className="text-xs" style={{ color: "var(--color-neutral-400)" }}>No preview</p>
           </div>
         )}
 
         {/* Status badge */}
         <span
           className="absolute top-3 left-3 font-mono text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded"
-          style={{ backgroundColor: "rgba(0,0,0,0.75)", color: statusColor[artwork.status] }}
+          style={{ backgroundColor: "rgba(0,0,0,0.75)", color: toneColor[state.tone] }}
         >
-          {STATUS_LABEL[artwork.status]}
+          {state.label}
         </span>
       </div>
 
@@ -256,11 +287,16 @@ function ArtworkCard({ artwork, campaignSlug, onVisibilityChange, onDelete, isPe
           <h3 className="font-semibold text-sm leading-tight mb-1" style={{ color: "var(--color-neutral-50)" }}>
             {artwork.title}
           </h3>
-          <p className="text-xs" style={{ color: "var(--color-neutral-500)" }}>
+          <p className="text-xs" style={{ color: "var(--color-neutral-300)" }}>
             {formatDate(artwork.createdAt)}
             {" · "}
             {artwork.likeCount} like{artwork.likeCount !== 1 ? "s" : ""}
           </p>
+          {state.note && (
+            <p className="mt-1 text-xs" style={{ color: "var(--color-neutral-300)" }}>
+              {state.note}
+            </p>
+          )}
         </div>
 
         {/* Actions */}
@@ -275,7 +311,7 @@ function ArtworkCard({ artwork, campaignSlug, onVisibilityChange, onDelete, isPe
           </Link>
 
           {/* Edit (re-enter creator) */}
-          {campaignSlug && (
+          {campaignSlug && state.editable && (
             <Link
               href={`/campaigns/${campaignSlug}/create?artworkId=${artwork.id}`}
               aria-label={`Edit ${artwork.title}`}
@@ -287,12 +323,16 @@ function ArtworkCard({ artwork, campaignSlug, onVisibilityChange, onDelete, isPe
           )}
 
           {/* Visibility */}
-          <div className="relative">
+          <div className="relative" ref={permRef}>
             <button
+              type="button"
+              aria-haspopup="true"
+              aria-expanded={showPermMenu}
+              aria-label={`Visibility: ${PERMISSION_LABEL[artwork.permission]}. Change visibility of ${artwork.title}`}
               onClick={() => setShowPermMenu((v) => !v)}
               disabled={isPending}
               className="text-xs font-medium py-2 px-3 rounded transition-colors"
-              style={{ backgroundColor: "var(--color-neutral-800)", color: "var(--color-neutral-400)" }}
+              style={{ backgroundColor: "var(--color-neutral-800)", color: "var(--color-neutral-200)" }}
               title="Change visibility"
             >
               {PERMISSION_LABEL[artwork.permission]}
@@ -305,6 +345,8 @@ function ArtworkCard({ artwork, campaignSlug, onVisibilityChange, onDelete, isPe
                 {permissions.map((perm) => (
                   <button
                     key={perm}
+                    type="button"
+                    aria-pressed={artwork.permission === perm}
                     onClick={() => {
                       onVisibilityChange(artwork.id, perm);
                       setShowPermMenu(false);
@@ -324,13 +366,15 @@ function ArtworkCard({ artwork, campaignSlug, onVisibilityChange, onDelete, isPe
 
           {/* Delete */}
           <button
+            type="button"
             onClick={() => onDelete(artwork.id)}
             disabled={isPending}
-            className="p-2 rounded transition-colors"
-            style={{ backgroundColor: "var(--color-neutral-800)", color: "var(--color-neutral-500)" }}
+            className="p-2.5 rounded transition-colors"
+            style={{ backgroundColor: "var(--color-neutral-800)", color: "var(--color-neutral-300)" }}
             title="Delete artwork"
+            aria-label={`Delete ${artwork.title}`}
           >
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-3.5 h-3.5">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-3.5 h-3.5" aria-hidden="true">
               <path d="M6 4v1H3v1.5h14V5h-3V4a1 1 0 00-1-1H7a1 1 0 00-1 1zm1 0h6v1H7V4zM4.5 7.5L5.5 17h9l1-9.5H4.5z" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>

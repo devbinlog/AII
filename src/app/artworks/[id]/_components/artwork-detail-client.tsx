@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { ModalDialog } from "@/components/ui/modal-dialog";
 import type { ArtworkPermission, ArtworkStatus, ModerationStatus } from "@/types";
 
 /** Must match SHARE_HEADER in lib/fan/share-token (server-only module). */
@@ -371,15 +372,18 @@ export function ArtworkDetailClient({
 
           {/* Edit & Delete */}
           <div className="flex items-center gap-3 pt-2 border-t border-[var(--color-border)]">
-            <Button
-              variant="outline"
-              size="sm"
-              asChild
-            >
-              <a href={`/campaigns/${campaignSlug}/create?artworkId=${artworkId}`}>
-                Edit Artwork
-              </a>
-            </Button>
+            {/* A hidden (flagged) artwork cannot be reopened in the creator; the server refuses it. */}
+            {status !== "flagged" && (
+              <Button
+                variant="outline"
+                size="sm"
+                asChild
+              >
+                <a href={`/campaigns/${campaignSlug}/create?artworkId=${artworkId}`}>
+                  Edit Artwork
+                </a>
+              </Button>
+            )}
 
             <Button
               variant="ghost"
@@ -395,20 +399,13 @@ export function ArtworkDetailClient({
 
       {/* Flag Modal */}
       {showFlagModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center px-6"
-          style={{ backgroundColor: "rgba(0,0,0,0.7)" }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && !isFlagging) closeFlag();
-          }}
+        <ModalDialog
+          onClose={closeFlag}
+          busy={isFlagging}
+          labelledBy="flag-dialog-title"
+          className="max-w-md border border-[var(--color-border)] space-y-4"
+          style={{ backgroundColor: "var(--color-bg)" }}
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="flag-dialog-title"
-            className="w-full max-w-md border border-[var(--color-border)] p-6 space-y-4"
-            style={{ backgroundColor: "var(--color-bg)" }}
-          >
             <div>
               <h3 id="flag-dialog-title" className="font-semibold text-[var(--color-fg)] mb-1">Report Artwork</h3>
               <p className="text-sm text-[var(--color-fg-muted)]">
@@ -449,29 +446,23 @@ export function ArtworkDetailClient({
                 Submit Report
               </Button>
             </div>
-          </div>
-        </div>
+        </ModalDialog>
       )}
 
       {/* Delete Confirm Modal */}
       {showDeleteConfirm && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center px-6"
-          style={{ backgroundColor: "rgba(0,0,0,0.7)" }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && !isDeleting) setShowDeleteConfirm(false);
-          }}
+        <ModalDialog
+          alert
+          onClose={() => setShowDeleteConfirm(false)}
+          busy={isDeleting}
+          labelledBy="delete-dialog-title"
+          describedBy="delete-dialog-desc"
+          className="max-w-sm border border-[var(--color-border)] space-y-4"
+          style={{ backgroundColor: "var(--color-bg)" }}
         >
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="delete-dialog-title"
-            className="w-full max-w-sm border border-[var(--color-border)] p-6 space-y-4"
-            style={{ backgroundColor: "var(--color-bg)" }}
-          >
             <div>
               <h3 id="delete-dialog-title" className="font-semibold text-[var(--color-fg)] mb-1">Delete Artwork</h3>
-              <p className="text-sm text-[var(--color-fg-muted)]">
+              <p id="delete-dialog-desc" className="text-sm text-[var(--color-fg-muted)]">
                 This action cannot be undone. &ldquo;{artworkTitle}&rdquo; will be permanently removed.
               </p>
             </div>
@@ -495,8 +486,7 @@ export function ArtworkDetailClient({
                 Delete
               </Button>
             </div>
-          </div>
-        </div>
+        </ModalDialog>
       )}
     </div>
   );

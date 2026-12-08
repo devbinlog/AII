@@ -1,8 +1,11 @@
-import { test, expect, type Page, type APIRequestContext } from "@playwright/test";
+import { test, expect, type Page, type APIRequestContext } from "./fixtures";
+import { apiClient, publishTestStage } from "./support/factory";
 
 /**
  * Stage: artist publish workflow → public read-only viewer.
- * Publication state is shared server-wide, so state-changing tests run serially in one project.
+ * WS-16: every test runs in its own mock namespace and prepares the publication state it
+ * needs through the real Studio API (support/factory.ts), so the tests run in parallel, in
+ * any order and in every browser project — no test waits for another project to publish.
  */
 
 interface StageState {
@@ -35,11 +38,7 @@ async function ensurePublished(request: APIRequestContext) {
   expect((await request.post("/api/studio/stage/publish")).status()).toBe(201);
 }
 
-test.describe("Stage publish workflow (serial)", () => {
-  test.describe.configure({ mode: "serial" });
-  test.beforeEach(({}, info) => {
-    test.skip(info.project.name !== "edge", "publication state is global; run once");
-  });
+test.describe("Stage publish workflow", { tag: ["@stage", "@publish"] }, () => {
 
   test("D + F: draft is not public; unpublished stage is closed; profile CTA hidden", async ({ page, request }) => {
     await signIn(request, "studio@freefallers.com");
@@ -50,7 +49,10 @@ test.describe("Stage publish workflow (serial)", () => {
     await expect(page.getByRole("link", { name: /Enter the 3D stage/ })).toHaveCount(0);
   });
 
-  test("A + G: admin arranges, saves, publishes → fan sees the same coordinates; profile CTA appears", async ({ page, browser }) => {
+  test("A + G: admin arranges, saves, publishes → fan sees the same coordinates; profile CTA appears", { tag: "@smoke" }, async ({ page, browser }) => {
+    // Two live WebGL views (Studio editor + fan viewer) in one test: ~10 s alone, ~30 s next to
+    // other 3D tests now that this block runs in parallel in every project (WS-16).
+    test.slow();
     await signIn(page.request, "studio@freefallers.com");
     await page.goto("/studio/stage");
     await waitForCanvas(page);
@@ -97,7 +99,13 @@ test.describe("Stage publish workflow (serial)", () => {
     await fanCtx.close();
   });
 
-  test("E: editing the draft after publishing does not change the public stage", async ({ page, browser }) => {
+  test("E: editing the draft after publishing does not change the public stage", async ({ page, browser, playwright }) => {
+    // Two live WebGL views (Studio editor + fan viewer) in one test: ~10 s alone, ~30 s next to
+    // other 3D tests now that this block runs in parallel in every project (WS-16).
+    test.slow();
+    const admin = await apiClient(playwright, "artistAdmin");
+    await publishTestStage(admin);
+    await admin.dispose();
     const fanCtx = await browser.newContext();
     const fan = await fanCtx.newPage();
     await fan.goto("/artists/freefallers/stage");
@@ -155,7 +163,10 @@ test.describe("Stage publish workflow (serial)", () => {
     await expect.poll(() => posOf(page, "mic-vocal"), { timeout: 15000 }).toEqual(moved);
   });
 
-  test("Studio sidebar status updates right after publishing, without a reload", async ({ page }) => {
+  test("Studio sidebar status updates right after publishing, without a reload", async ({ page }, info) => {
+    // Browser capability, not shared state: the Studio sidebar is a desktop layout (phones
+    // get the compact Studio nav), as in stage-configurator's "desktop sidebar" test.
+    test.skip(info.project.name.includes("mobile"), "desktop sidebar");
     await signIn(page.request, "studio@freefallers.com");
     await page.goto("/studio/stage");
     await waitForCanvas(page);
@@ -173,6 +184,9 @@ test.describe("Stage publish workflow (serial)", () => {
   });
 
   test("WS-07: an added member survives save, reload and publishing; fans see it; the previous version is intact", async ({ page, browser }) => {
+    // Two live WebGL views (Studio editor + fan viewer) in one test: ~10 s alone, ~30 s next to
+    // other 3D tests now that this block runs in parallel in every project (WS-16).
+    test.slow();
     type Item = { id: string; p: [number, number, number]; label: string; m?: string; role?: string };
     const items = (): Promise<Item[]> => page.getByTestId("stage-state").evaluate((el) => JSON.parse((el as HTMLElement).dataset.items ?? "[]"));
     await signIn(page.request, "studio@freefallers.com");
@@ -219,7 +233,11 @@ test.describe("Stage publish workflow (serial)", () => {
   });
 
   test("F: unpublish from Studio closes the fan viewer", async ({ page, browser }) => {
+    // Two live WebGL views (Studio editor + fan viewer) in one test: ~10 s alone, ~30 s next to
+    // other 3D tests now that this block runs in parallel in every project (WS-16).
+    test.slow();
     await signIn(page.request, "studio@freefallers.com");
+    await publishTestStage(page.request);
     await page.goto("/studio/stage");
     await waitForCanvas(page);
     page.once("dialog", (d) => void d.accept());
@@ -237,23 +255,25 @@ test.describe("Stage publish workflow (serial)", () => {
 });
 
 /**
- * Viewer tests never change publication state (that would race the serial workflow
- * in another worker); they wait until a published stage is available.
+ * Viewer tests publish the stage in their own namespace (as the artist admin, through a
+ * separate API client, so the page itself stays an anonymous fan) and then open it.
  */
-async function openPublishedStage(page: Page) {
-  // The serial workflow briefly unpublishes; retry until the page itself is served.
+async function openPublishedStage(page: Page, playwright: Parameters<typeof apiClient>[0]) {
+  const admin = await apiClient(playwright, "artistAdmin");
+  await publishTestStage(admin);
+  await admin.dispose();
   await expect
     .poll(async () => (await page.goto("/artists/freefallers/stage"))?.status(), { timeout: 90000, intervals: [1000] })
     .toBe(200);
   await waitForCanvas(page);
 }
 
-test.describe("Public stage viewer", () => {
+test.describe("Public stage viewer", { tag: ["@stage", "@publish"] }, () => {
   test.describe.configure({ timeout: 150000 });
 
-  test("H: camera starts at stage center; views, orbit, zoom, reset", async ({ page }, info) => {
+  test("H: camera starts at stage center; views, orbit, zoom, reset", async ({ page, playwright }, info) => {
     test.skip(info.project.name.includes("mobile"), "desktop pointer");
-    await openPublishedStage(page);
+    await openPublishedStage(page, playwright);
     expect((await readState(page)).camera!.target).toEqual([0, 0.8, 0]);
 
     for (const [name, check] of [
@@ -291,9 +311,9 @@ test.describe("Public stage viewer", () => {
     await expect(page.getByText("Hologram band member")).toBeVisible();
   });
 
-  test("I: touch device — one-finger orbit works, layout fits, items cannot be dragged", async ({ page }, info) => {
+  test("I: touch device — one-finger orbit works, layout fits, items cannot be dragged", async ({ page, playwright }, info) => {
     test.skip(!info.project.name.includes("mobile"), "touch only");
-    await openPublishedStage(page);
+    await openPublishedStage(page, playwright);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
 
@@ -312,8 +332,11 @@ test.describe("Public stage viewer", () => {
     expect(JSON.stringify((await readState(page)).camera)).not.toBe(camBefore);
   });
 
-  test("WebGL unavailable → fallback and lineup still listed", async ({ browser }, info) => {
+  test("WebGL unavailable → fallback and lineup still listed", async ({ browser, playwright }, info) => {
     test.skip(info.project.name !== "edge", "one browser is enough");
+    const admin = await apiClient(playwright, "artistAdmin");
+    await publishTestStage(admin);
+    await admin.dispose();
     const ctx = await browser.newContext();
     await ctx.addInitScript(() => {
       const orig = HTMLCanvasElement.prototype.getContext;

@@ -1,16 +1,16 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures";
 
 // Explore's cover story and side rail repeat names on purpose; assert inside the results region.
 const results = (page: Page) => page.getByRole("region", { name: "Results" });
 
 // Public Discovery Flow: Home → Explore → Freefallers Artist Profile → Release Detail → Campaign Preview
 
-test.describe("Home page", () => {
+test.describe("Home page", { tag: ["@public"] }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
   });
 
-  test("renders editorial hero with AII wordmark", async ({ page }) => {
+  test("renders editorial hero with AII wordmark", { tag: "@smoke" }, async ({ page }) => {
     await expect(page).toHaveTitle(/AII/);
     const heading = page.getByRole("heading", { name: "AII" });
     await expect(heading).toBeVisible();
@@ -36,7 +36,7 @@ test.describe("Home page", () => {
   });
 });
 
-test.describe("Explore page", () => {
+test.describe("Explore page", { tag: ["@public"] }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/explore");
   });
@@ -86,12 +86,12 @@ test.describe("Explore page", () => {
   });
 });
 
-test.describe("Artist Profile — Freefallers", () => {
+test.describe("Artist Profile — Freefallers", { tag: ["@public"] }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/artists/freefallers");
   });
 
-  test("renders artist name in heading", async ({ page }) => {
+  test("renders artist name in heading", { tag: "@smoke" }, async ({ page }) => {
     await expect(page).toHaveTitle(/Freefallers/);
     await expect(page.getByRole("heading", { name: /Freefallers/i })).toBeVisible();
   });
@@ -154,7 +154,7 @@ test.describe("Artist Profile — Freefallers", () => {
   });
 });
 
-test.describe("Release Detail — Moonwave EP", () => {
+test.describe("Release Detail — Moonwave EP", { tag: ["@public"] }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/releases/rel_001");
   });
@@ -228,7 +228,7 @@ test.describe("Release Detail — Moonwave EP", () => {
   });
 });
 
-test.describe("Full navigation flow", () => {
+test.describe("Full navigation flow", { tag: ["@public"] }, () => {
   test("Home → Explore → Freefallers Profile → Moonwave EP Detail", async ({ page }) => {
     // 1. Home
     await page.goto("/");
@@ -256,7 +256,7 @@ test.describe("Full navigation flow", () => {
   });
 });
 
-test.describe("Responsive — 375px mobile", () => {
+test.describe("Responsive — 375px mobile", { tag: ["@public"] }, () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
   test("Home hero renders on mobile", async ({ page }) => {
@@ -285,7 +285,7 @@ test.describe("Responsive — 375px mobile", () => {
   });
 });
 
-test.describe("2026-11-18 additions", () => {
+test.describe("2026-11-18 additions", { tag: ["@public"] }, () => {
   test("top nav has a Stage link to the live-stage index", async ({ page }, info) => {
     test.skip(info.project.name.includes("mobile"), "desktop nav");
     await page.goto("/");

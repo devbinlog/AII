@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures";
 
 /**
  * WS-06 Scene Editor direct manipulation — E2E (MOCK_ONLY).
@@ -78,7 +78,7 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
 const selection = (page: Page) => page.getByTestId("scene-selection");
 const field = (page: Page, objId: string, key: string) => page.locator(`#insp-${objId}-${key}`);
 
-test.describe("Scene editor canvas", () => {
+test.describe("Scene editor canvas", { tag: ["@studio", "@scene"] }, () => {
   test.beforeEach(async ({ page }) => {
     await signIn(page);
   });
@@ -393,7 +393,7 @@ test.describe("Scene editor canvas", () => {
   });
 });
 
-test.describe("Scene editor canvas — touch", () => {
+test.describe("Scene editor canvas — touch", { tag: ["@studio", "@scene"] }, () => {
   test("tap selects and a touch drag moves the object", async ({ page, browserName }, testInfo) => {
     test.skip(browserName !== "chromium" || !testInfo.project.use.hasTouch, "CDP touch input: Chromium touch projects only");
     await signIn(page);
@@ -458,7 +458,7 @@ test.describe("Scene editor canvas — touch", () => {
   });
 });
 
-test.describe("Scene editor isolation and access", () => {
+test.describe("Scene editor isolation and access", { tag: ["@studio", "@scene"] }, () => {
   test("the fan experience has no editor layer", async ({ page }) => {
     await page.goto("/campaigns/moonwave-fan-artwork/experience");
     await expect(page.locator("canvas").first()).toBeAttached();

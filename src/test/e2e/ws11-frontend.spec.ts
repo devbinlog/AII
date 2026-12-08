@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures";
 
 /**
  * WS-11 frontend refinement (MOCK_ONLY). Leave protection on every Studio editor
@@ -16,7 +16,7 @@ async function signIn(page: Page, email: string) {
 
 const studioNav = (page: Page) => page.getByRole("navigation", { name: "Studio" });
 
-test.describe("Studio leave protection", () => {
+test.describe("Studio leave protection", { tag: ["@studio"] }, () => {
   test("Identity: unsaved edits are shown and protected from links and Back", async ({ page }) => {
     await signIn(page, "studio@freefallers.com");
     await page.goto("/studio/releases");
@@ -114,7 +114,7 @@ test.describe("Studio leave protection", () => {
   });
 });
 
-test.describe("Fan creator", () => {
+test.describe("Fan creator", { tag: ["@fan"] }, () => {
   test("on a phone the preview stays usable above the controls", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/campaigns/moonwave-fan-artwork/create");
@@ -159,7 +159,7 @@ test.describe("Fan creator", () => {
   });
 });
 
-test.describe("Modals", () => {
+test.describe("Modals", { tag: ["@fan", "@moderation"] }, () => {
   test("report dialog keeps focus inside, closes on Escape and returns focus", async ({ page }) => {
     await signIn(page, "fan2@example.com");
     await page.goto("/artworks/art_fw_001");
@@ -202,7 +202,7 @@ test.describe("Modals", () => {
   });
 });
 
-test.describe("Public pages", () => {
+test.describe("Public pages", { tag: ["@public"] }, () => {
   test("sign-in heading is readable on paper", async ({ page }) => {
     await page.goto("/login");
     const colors = await page.getByRole("heading", { level: 1, name: "Sign In" }).evaluate((h) => {

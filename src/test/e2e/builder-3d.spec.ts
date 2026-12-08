@@ -1,10 +1,12 @@
-import { test, expect, type Page, type APIRequestContext, type Browser } from "@playwright/test";
+import { test, expect, type Page, type APIRequestContext, type Browser } from "./fixtures";
+import { saveTestSpatialDraft } from "./support/factory";
 
 /**
  * WS-13 3D Experience Builder (/studio/space).
  *
- * Drafts are server-wide mock state (one per artist), so every test that edits and saves
- * runs in ONE serial block on the edge project. The mobile layout check is read-only.
+ * Drafts are per-artist mock state. Since WS-16 every test has its own mock namespace and
+ * creates the draft state it needs itself (seedDraft / support/factory.ts), so the tests run
+ * in parallel and in every desktop project.
  *
  * Kinds of checks, kept apart:
  *  - REAL RENDER / REAL INPUT: pixels read back from the WebGL canvas; gizmo drags and
@@ -57,6 +59,27 @@ async function openBuilder(page: Page) {
   await page.goto(BUILDER);
   await expect(page.getByTestId("spatial-editor")).toBeVisible();
   await expect(page.locator("fieldset[data-hydrated]")).toHaveCount(1);
+}
+
+/**
+ * Precondition helper (WS-16): save the published space as this test's draft (revision 1),
+ * optionally with a listed "Draft-only torus", through the real builder UI and save API, then
+ * add `extraSaves` revisions through the API. Replaces the state earlier serial tests left.
+ */
+async function seedDraft(page: Page, { torus = false, extraSaves = 0 } = {}) {
+  await openBuilder(page);
+  if (torus) {
+    await addShape(page, "Torus");
+    const id = (await state(page)).selected;
+    await page.getByLabel("Name", { exact: true }).fill("Draft-only torus");
+    await page.getByLabel("Name", { exact: true }).press("Enter");
+    await page.getByRole("tab", { name: "Interactions" }).click();
+    await page.getByTestId("interactions-panel").getByRole("button", { name: "Add interaction" }).click();
+    await expect.poll(async () => (await placement(page, id))?.n).toBe(1);
+  }
+  await page.getByRole("button", { name: "Create draft" }).click();
+  await expect(page.getByRole("status")).toContainText("Draft saved (revision 1)");
+  for (let i = 0; i < extraSaves; i++) await saveTestSpatialDraft(page.request);
 }
 
 async function waitForEditorRender(page: Page) {
@@ -118,7 +141,7 @@ async function noWebGLContext(browser: Browser, baseURL: string) {
   return ctx;
 }
 
-test.describe("3D builder access", () => {
+test.describe("3D builder access", { tag: ["@spatial", "@builder", "@studio"] }, () => {
   test("anonymous visitors are sent to sign in; fans are refused; the API enforces the same", async ({ page, playwright, baseURL }) => {
     await page.goto(BUILDER);
     await expect(page).toHaveURL(/\/login\?redirect=%2Fstudio%2Fspace/);
@@ -136,14 +159,18 @@ test.describe("3D builder access", () => {
   });
 });
 
-test.describe("3D builder (serial)", () => {
-  test.describe.configure({ mode: "serial" });
+// WS-16: each test runs in its own mock namespace, so it starts with no draft (revision 1 is
+// always its first save) and nothing it saves is visible to any other test or project.
+test.describe("3D builder", { tag: ["@spatial", "@builder", "@studio"] }, () => {
   test.beforeEach(async ({ page }, info) => {
-    test.skip(info.project.name !== "edge", "drafts are server-wide state; run once");
+    // Browser capability, not shared state: these are desktop editor journeys (mouse picking,
+    // gizmo drags, canvas read-back at desktop size). The phone layout has its own test below.
+    // Before WS-16 they ran on edge only; now on edge and chrome-stable.
+    test.skip(info.project.name.includes("mobile"), "desktop editor input; phone layout tested separately");
     await signIn(page.request, "studio@freefallers.com");
   });
 
-  test("opens from the Studio nav with the published space as an unsaved draft, rendered for real", async ({ page }) => {
+  test("opens from the Studio nav with the published space as an unsaved draft, rendered for real", { tag: "@smoke" }, async ({ page }) => {
     const errors = consoleErrors(page);
     await page.goto("/studio");
     await page.getByRole("navigation", { name: "Studio" }).getByRole("link", { name: "Space 3D" }).click();
@@ -420,6 +447,7 @@ test.describe("3D builder (serial)", () => {
   });
 
   test("a save based on a stale revision is refused (409) and the UI offers the latest draft", async ({ page, playwright, baseURL }) => {
+    await seedDraft(page, { extraSaves: 1 }); // revision 2
     await openBuilder(page);
     await waitForEditorRender(page);
     const rev = Number((await state(page)).revision);
@@ -468,6 +496,7 @@ test.describe("3D builder (serial)", () => {
   });
 
   test("preview renders the draft with the WS-12 viewer: no editor tools, picks work, links are intercepted", async ({ page }) => {
+    await seedDraft(page, { torus: true });
     await openBuilder(page);
     await waitForEditorRender(page);
     await page.getByRole("button", { name: "Preview" }).click();
@@ -526,7 +555,8 @@ test.describe("3D builder (serial)", () => {
     await expect(page.getByTestId("pos-z")).toBeFocused();
   });
 
-  test("without WebGL the builder still edits and saves through the list and number fields", async ({ browser, baseURL }) => {
+  test("without WebGL the builder still edits and saves through the list and number fields", async ({ page: seeder, browser, baseURL }) => {
+    await seedDraft(seeder);
     const ctx = await noWebGLContext(browser, baseURL!);
     const page = await ctx.newPage();
     await signIn(page.request, "studio@freefallers.com");
@@ -552,6 +582,7 @@ test.describe("3D builder (serial)", () => {
 
   // ── WS-14: per-placement material override in the builder (appended; runs last in this block) ──
   test("WS-14 override: a duplicate of the identity gets its own colour — drawn, undoable, saved, previewed, never public", async ({ page, browser, baseURL }) => {
+    await seedDraft(page);
     await openBuilder(page);
     await waitForEditorRender(page);
     await page.getByRole("option", { name: /^Identity Sculpture/ }).click();
@@ -649,6 +680,7 @@ test.describe("3D builder (serial)", () => {
   test("WS-15 sound: a placement's sound response and the scene's test signal — undoable, saved, previewed with real sound, never public", async ({ page, browser, baseURL }) => {
     test.slow(); // one long journey: edit, undo, save, reload, preview with sound, fan check
     type Hook = { __aiiAudio?: { snapshot: () => { state: string }; inject: (f: unknown) => void } };
+    await seedDraft(page);
     await openBuilder(page);
     await waitForEditorRender(page);
     const audioOf = async (id: string) => (await placement(page, id))?.au ?? null;
@@ -730,7 +762,7 @@ test.describe("3D builder (serial)", () => {
   });
 });
 
-test.describe("3D builder on a phone", () => {
+test.describe("3D builder on a phone", { tag: ["@spatial", "@builder", "@studio"] }, () => {
   test("stacks viewport, objects and inspector without horizontal overflow; tap selects", async ({ page }, info) => {
     test.skip(info.project.name !== "mobile-edge", "phone layout");
     await signIn(page.request, "studio@freefallers.com");

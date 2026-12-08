@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Locator } from "@playwright/test";
+import { test, expect, type Page, type Locator } from "./fixtures";
 
 /**
  * WS-12 Interactive 3D: embedded identity object (artist profile) + immersive space.
@@ -114,7 +114,7 @@ function collectErrors(page: Page) {
   return errors;
 }
 
-test.describe("Artist profile — embedded 3D object", () => {
+test.describe("Artist profile — embedded 3D object", { tag: ["@spatial"] }, () => {
   test("renders a lit WebGL scene in brand colour while the profile content stays intact", async ({ page }) => {
     const errors = collectErrors(page);
     await page.goto(PROFILE);
@@ -248,8 +248,8 @@ test.describe("Artist profile — embedded 3D object", () => {
   });
 });
 
-test.describe("Artist immersive space", () => {
-  test("profile link enters a gallery with at least three objects, rendered for real", async ({ page }) => {
+test.describe("Artist immersive space", { tag: ["@spatial"] }, () => {
+  test("profile link enters a gallery with at least three objects, rendered for real", { tag: "@smoke" }, async ({ page }) => {
     const errors = collectErrors(page);
     await page.goto(PROFILE);
     await page.getByRole("link", { name: "Enter the 3D space" }).click();
@@ -395,7 +395,7 @@ test.describe("Artist immersive space", () => {
   });
 });
 
-test.describe("3D fallback and failure handling", () => {
+test.describe("3D fallback and failure handling", { tag: ["@spatial"] }, () => {
   test("without WebGL both pages fall back and every link still works", async ({ browser }) => {
     // Playwright Test applies the project's `use` options (viewport, touch, baseURL) to new contexts.
     const ctx = await browser.newContext();

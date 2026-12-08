@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
+    "dev:e2e": "node scripts/dev-e2e.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
@@ -12,7 +13,17 @@
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
     "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui"
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:smoke": "playwright test --grep @smoke --project=edge --project=mobile-edge --workers=2",
+    "test:e2e:feature": "playwright test --project=edge --project=chrome-stable --project=mobile-edge --workers=2 --grep",
+    "test:e2e:spatial": "playwright test --project=edge --project=chrome-stable --project=mobile-edge --workers=2 --grep @spatial",
+    "test:e2e:audio": "playwright test --project=edge --project=chrome-stable --project=mobile-edge --workers=2 --grep @audio",
+    "test:e2e:stage": "playwright test --project=edge --project=chrome-stable --project=mobile-edge --workers=2 --grep @stage",
+    "test:e2e:studio": "playwright test --project=edge --project=chrome-stable --project=mobile-edge --workers=2 --grep @studio",
+    "test:e2e:fan": "playwright test --project=edge --project=chrome-stable --project=mobile-edge --workers=2 --grep @fan",
+    "test:e2e:infra": "playwright test --project=edge --project=chrome-stable --project=mobile-edge --workers=2 --grep @infra",
+    "test:e2e:full": "playwright test --project=edge --project=chrome-stable --project=mobile-edge --workers=2",
+    "test:e2e:summary": "node scripts/e2e-summary.mjs"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.1.10",

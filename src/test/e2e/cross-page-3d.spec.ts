@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Browser } from "@playwright/test";
+import { test, expect, type Page, type Browser } from "./fixtures";
 
 /**
  * WS-14 cross-page 3D identity: release and campaign 3D sections that reuse the artist's
@@ -110,8 +110,8 @@ async function noWebGL(browser: Browser) {
   return ctx;
 }
 
-test.describe("Release page 3D", () => {
-  test("REAL RENDER: the identity asset is drawn in the release's blue override; the release page itself is intact", async ({ page }) => {
+test.describe("Release page 3D", { tag: ["@spatial"] }, () => {
+  test("REAL RENDER: the identity asset is drawn in the release's blue override; the release page itself is intact", { tag: "@smoke" }, async ({ page }) => {
     const errors = collectErrors(page);
     await page.goto(RELEASE);
     // DOM: existing release content first, unchanged.
@@ -167,7 +167,7 @@ test.describe("Release page 3D", () => {
   });
 });
 
-test.describe("Campaign page 3D", () => {
+test.describe("Campaign page 3D", { tag: ["@spatial"] }, () => {
   test("REAL RENDER: same asset twice in one scene — cyan override and brand-red default — plus the portal", async ({ page }) => {
     const errors = collectErrors(page);
     await page.goto(CAMPAIGN);
@@ -202,7 +202,7 @@ test.describe("Campaign page 3D", () => {
   });
 });
 
-test.describe("Asset reuse across pages", () => {
+test.describe("Asset reuse across pages", { tag: ["@spatial"] }, () => {
   test("STATE + REAL RENDER: profile shows the identity in its default red, release in blue, campaign in cyan", async ({ page }) => {
     await page.goto(PROFILE);
     await waitForRender(page);
@@ -221,7 +221,7 @@ test.describe("Asset reuse across pages", () => {
   });
 });
 
-test.describe("Cross-page continuity", () => {
+test.describe("Cross-page continuity", { tag: ["@spatial"] }, () => {
   test("Profile → Release → Campaign → Space by links; Back restores camera and selection; Forward works", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(PROFILE);
@@ -339,7 +339,7 @@ test.describe("Cross-page continuity", () => {
   });
 });
 
-test.describe("Touch and fallbacks", () => {
+test.describe("Touch and fallbacks", { tag: ["@spatial"] }, () => {
   test("touch: a vertical swipe on the release 3D view scrolls the page; a sideways swipe rotates", async ({ page }, info) => {
     test.skip(info.project.name !== "mobile-edge", "touch input runs on the mobile project");
     await page.goto(RELEASE);

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures";
 
 /**
  * WS-07 multi-member stage editing (local, unsaved changes only — saving the shared
@@ -47,7 +47,7 @@ async function topViewMapper(page: Page) {
   return (x: number, z: number) => ({ x: box.x + box.width / 2 + (x / (visH * aspect)) * box.width, y: box.y + box.height / 2 + (z / visH) * box.height });
 }
 
-test.describe("Stage — multiple members per role", () => {
+test.describe("Stage — multiple members per role", { tag: ["@stage", "@studio"] }, () => {
   test.beforeEach(({}, testInfo) => {
     test.skip(testInfo.project.name.includes("mobile"), "desktop pointer tests; touch is covered below");
   });
@@ -147,7 +147,7 @@ test.describe("Stage — multiple members per role", () => {
   });
 });
 
-test.describe("Stage — multiple members on touch", () => {
+test.describe("Stage — multiple members on touch", { tag: ["@stage", "@studio"] }, () => {
   test("one-finger drag moves an added member and leaves its same-role partner", async ({ page }, testInfo) => {
     test.skip(!testInfo.project.name.includes("mobile"), "touch project only");
     await openStage(page);

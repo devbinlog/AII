@@ -1,4 +1,5 @@
-import { test, expect, request as playwrightRequest, type APIRequestContext, type Browser, type Page } from "@playwright/test";
+import { request as playwrightRequest } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Browser, type Page } from "./fixtures";
 
 /**
  * WS-09 fan journey (MOCK_ONLY): artist → campaign → experience → creator →
@@ -22,9 +23,15 @@ const openContexts: APIRequestContext[] = [];
 test.afterEach(async () => {
   await Promise.all(openContexts.splice(0).map((c) => c.dispose()));
 });
+// The module-level request API does not inherit the test's options: pass the test's mock
+// namespace explicitly (WS-16), so these API users share the test's data and nobody else's.
+let testMockHeaders: Record<string, string> = {};
+test.beforeEach(({ mockHeaders }) => {
+  testMockHeaders = mockHeaders;
+});
 
 async function apiAs(email: string): Promise<APIRequestContext> {
-  const ctx = await playwrightRequest.newContext({ baseURL: BASE });
+  const ctx = await playwrightRequest.newContext({ baseURL: BASE, extraHTTPHeaders: testMockHeaders });
   openContexts.push(ctx);
   expect((await ctx.post("/api/auth/signin", { data: { email, password: "demo" } })).ok()).toBe(true);
   return ctx;
@@ -62,7 +69,7 @@ async function createViaApi(api: APIRequestContext, campaignId: string, title: s
   return artwork.id;
 }
 
-test.describe("Fan journey", () => {
+test.describe("Fan journey", { tag: ["@fan", "@publish", "@moderation"] }, () => {
   test("artist page → campaign → experience → creator", async ({ page }) => {
     await page.goto("/artists/freefallers");
     await page.locator('a[href="/campaigns/moonwave-fan-artwork"]').first().click();
@@ -227,7 +234,7 @@ test.describe("Fan journey", () => {
   });
 
   test("moderated campaign: a published artwork waits for approval, then appears", async ({ page, browser }) => {
-    const { id: campaignId, slug, studio } = await liveCampaign({ moderation: true });
+    const { id: campaignId, slug } = await liveCampaign({ moderation: true });
     await signIn(page, "fan1@example.com");
     const title = `Reviewed ${slug}`;
     await page.goto(`/campaigns/${slug}/create`);
@@ -248,9 +255,13 @@ test.describe("Fan journey", () => {
     await page.goto(`/artworks/${artworkId}`);
     await expect(page.getByText(/Waiting for review — only you can see it/)).toBeVisible();
 
-    const queue = (await (await studio.get(`/api/moderation/artworks?campaignId=${campaignId}`)).json()) as { pending: { id: string }[] };
+    // The campaign's API client sat idle through the UI steps above; a socket idle that long
+    // may already be closed by the dev server (ECONNRESET). Sign in a fresh client right
+    // before use, as the file's helpers intend (same account, same namespace).
+    const moderator = await apiAs("studio@freefallers.com");
+    const queue = (await (await moderator.get(`/api/moderation/artworks?campaignId=${campaignId}`)).json()) as { pending: { id: string }[] };
     expect(queue.pending.map((a) => a.id)).toContain(artworkId);
-    expect((await studio.post(`/api/moderation/artworks/${artworkId}`, { data: { action: "approve" } })).ok()).toBe(true);
+    expect((await moderator.post(`/api/moderation/artworks/${artworkId}`, { data: { action: "approve" } })).ok()).toBe(true);
 
     expect((await anon.page.goto(`/artworks/${artworkId}`))?.status()).toBe(200);
     await anon.page.goto(`/campaigns/${slug}/gallery`);

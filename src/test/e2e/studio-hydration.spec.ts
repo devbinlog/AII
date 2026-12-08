@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "./fixtures";
 
 /**
  * Studio editors are server-rendered. Before React hydrates, their controls must be
@@ -15,7 +15,7 @@ const EDITORS: { path: string; control: (page: Page) => Locator }[] = [
   { path: "/studio/stage", control: (p) => p.getByRole("button", { name: "Top", exact: true }) },
 ];
 
-test.describe("Studio editors before hydration", () => {
+test.describe("Studio editors before hydration", { tag: ["@studio"] }, () => {
   test.beforeEach(({}, info) => {
     test.skip(info.project.name !== "edge", "server-render timing check; one browser is enough");
   });

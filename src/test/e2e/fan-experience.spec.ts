@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 
 // WS-03 Fan Experience E2E tests
 // Campaign slug: "moonwave-fan-artwork"
@@ -10,12 +10,12 @@ const CAMPAIGN_SLUG = "moonwave-fan-artwork";
 // Flow A: Home → Campaign → Experience → Fan Creator
 // ============================================================
 
-test.describe("Flow A — Campaign Landing", () => {
+test.describe("Flow A — Campaign Landing", { tag: ["@fan"] }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`/campaigns/${CAMPAIGN_SLUG}`);
   });
 
-  test("renders campaign title and hero", async ({ page }) => {
+  test("renders campaign title and hero", { tag: "@smoke" }, async ({ page }) => {
     await expect(page).toHaveTitle(/Moonwave/i);
     await expect(page.getByRole("heading", { name: /Moonwave/i }).first()).toBeVisible();
   });
@@ -52,7 +52,7 @@ test.describe("Flow A — Campaign Landing", () => {
 // Campaign status gate tests
 // ============================================================
 
-test.describe("Campaign status gates", () => {
+test.describe("Campaign status gates", { tag: ["@fan"] }, () => {
   test("active campaign shows participation UI", async ({ page }) => {
     await page.goto(`/campaigns/${CAMPAIGN_SLUG}`);
     // Should NOT show ended/archived message
@@ -72,7 +72,7 @@ test.describe("Campaign status gates", () => {
 // Flow A continued: Music Experience
 // ============================================================
 
-test.describe("Music Experience", () => {
+test.describe("Music Experience", { tag: ["@fan"] }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`/campaigns/${CAMPAIGN_SLUG}/experience`);
   });
@@ -119,12 +119,12 @@ test.describe("Music Experience", () => {
 // Flow A continued: Fan Creator
 // ============================================================
 
-test.describe("Fan Creator", () => {
+test.describe("Fan Creator", { tag: ["@fan"] }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`/campaigns/${CAMPAIGN_SLUG}/create`);
   });
 
-  test("renders fan creator page", async ({ page }) => {
+  test("renders fan creator page", { tag: "@smoke" }, async ({ page }) => {
     await expect(page).toHaveTitle(/Create/i);
   });
 
@@ -200,7 +200,7 @@ test.describe("Fan Creator", () => {
 // Flow B: Mock Fan Login → Save Artwork → My Artworks
 // ============================================================
 
-test.describe("Flow B — Artwork Save and My Artworks", () => {
+test.describe("Flow B — Artwork Save and My Artworks", { tag: ["@fan"] }, () => {
   test("login page renders", async ({ page }) => {
     await page.goto("/login");
     await expect(page).toHaveTitle(/Login|Sign in/i);
@@ -248,7 +248,7 @@ test.describe("Flow B — Artwork Save and My Artworks", () => {
 // Flow C: PRIVATE artwork access control
 // ============================================================
 
-test.describe("Flow C — Private Artwork Access Control", () => {
+test.describe("Flow C — Private Artwork Access Control", { tag: ["@fan"] }, () => {
   test("API blocks PRIVATE artwork for unauthenticated", async ({ page }) => {
     // Create a private artwork fixture ID — we use the artwork detail page
     // The mock artworks are both public; this tests that the API route guard works via fetch
@@ -271,7 +271,7 @@ test.describe("Flow C — Private Artwork Access Control", () => {
 // Flow D: Scene Load → Audio Frame → Renderer Update
 // ============================================================
 
-test.describe("Flow D — Scene Runtime", () => {
+test.describe("Flow D — Scene Runtime", { tag: ["@fan"] }, () => {
   test("experience page loads scene canvas within 8 seconds", async ({ page }) => {
     await page.goto(`/campaigns/${CAMPAIGN_SLUG}/experience`);
     const canvas = page.locator("canvas").first();
@@ -299,7 +299,7 @@ test.describe("Flow D — Scene Runtime", () => {
 // Flow E: Invalid Scene → Error UI → Recovery
 // ============================================================
 
-test.describe("Flow E — Error Recovery", () => {
+test.describe("Flow E — Error Recovery", { tag: ["@fan"] }, () => {
   test("experience page for unknown campaign returns 404", async ({ page }) => {
     await page.goto("/campaigns/nonexistent-campaign-slug/experience");
     // Next.js 404 page
@@ -318,7 +318,7 @@ test.describe("Flow E — Error Recovery", () => {
 // Flow F: Gallery PRIVATE filtering
 // ============================================================
 
-test.describe("Flow F — Gallery and Visibility", () => {
+test.describe("Flow F — Gallery and Visibility", { tag: ["@fan"] }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`/campaigns/${CAMPAIGN_SLUG}/gallery`);
   });
@@ -327,7 +327,7 @@ test.describe("Flow F — Gallery and Visibility", () => {
     await expect(page).toHaveTitle(/Gallery/i);
   });
 
-  test("gallery shows only public published artworks", async ({ page }) => {
+  test("gallery shows only public published artworks", { tag: "@smoke" }, async ({ page }) => {
     // Both mock artworks are public+published so should appear
     await expect(page.getByText(/밤의 파장|Moon & Static/i).first()).toBeVisible({ timeout: 6000 });
   });
@@ -355,7 +355,7 @@ test.describe("Flow F — Gallery and Visibility", () => {
 // Artwork Detail
 // ============================================================
 
-test.describe("Artwork Detail", () => {
+test.describe("Artwork Detail", { tag: ["@fan"] }, () => {
   test("renders artwork detail page for valid artwork", async ({ page }) => {
     await page.goto("/artworks/art_fw_001");
     await expect(page).toHaveTitle(/밤의 파장|Artwork/i);
@@ -384,7 +384,7 @@ test.describe("Artwork Detail", () => {
 // Regression: WS-02 Public Discovery still works
 // ============================================================
 
-test.describe("WS-02 Regression", () => {
+test.describe("WS-02 Regression", { tag: ["@fan"] }, () => {
   test("Home page still renders", async ({ page }) => {
     await page.goto("/");
     await expect(page).toHaveTitle(/AII/);

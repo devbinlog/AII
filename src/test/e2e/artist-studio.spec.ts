@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures";
 
 /**
  * WS-05 Artist Studio — E2E (MOCK_ONLY).
@@ -10,13 +10,13 @@ async function signIn(page: Page, email: string) {
   expect(res.ok()).toBe(true);
 }
 
-test.describe("Studio access control", () => {
+test.describe("Studio access control", { tag: ["@studio", "@publish"] }, () => {
   test("anonymous visitors are sent to login", async ({ page }) => {
     await page.goto("/studio");
     await expect(page).toHaveURL(/\/login\?redirect=%2Fstudio/);
   });
 
-  test("fans see a 403 page and the Studio API refuses them", async ({ page }) => {
+  test("fans see a 403 page and the Studio API refuses them", { tag: "@smoke" }, async ({ page }) => {
     await signIn(page, "fan1@example.com");
     await page.goto("/studio");
     await expect(page.getByRole("heading", { name: /don.t have access to Artist Studio/i })).toBeVisible();
@@ -35,7 +35,7 @@ test.describe("Studio access control", () => {
   });
 });
 
-test.describe("Studio pages render", () => {
+test.describe("Studio pages render", { tag: ["@studio", "@publish"] }, () => {
   test.beforeEach(async ({ page }) => {
     await signIn(page, "studio@freefallers.com");
   });
@@ -56,7 +56,7 @@ test.describe("Studio pages render", () => {
     });
   }
 
-  test("scene editor shows preview canvas and layers", async ({ page }) => {
+  test("scene editor shows preview canvas and layers", { tag: "@smoke" }, async ({ page }) => {
     await page.goto("/studio/scenes/scn_001");
     await expect(page.locator("canvas").first()).toBeVisible();
     await expect(page.getByRole("button", { name: /^Main Waveform/ })).toBeVisible();
@@ -65,7 +65,7 @@ test.describe("Studio pages render", () => {
   });
 });
 
-test.describe("Artist creates, publishes, and fans experience it", () => {
+test.describe("Artist creates, publishes, and fans experience it", { tag: ["@studio", "@publish"] }, () => {
   test("scene → experience → publish → campaign → fan view", async ({ page, browser }, testInfo) => {
     test.slow();
     const id = `${Date.now().toString(36)}${testInfo.project.name.replace(/[^a-z0-9]/gi, "").toLowerCase()}`;

@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Browser, type BrowserContext } from "@playwright/test";
+import { test, expect, type Page, type Browser, type BrowserContext } from "./fixtures";
 
 /**
  * WS-15 audio-reactive 3D (artist space + release page; builder mapping lives in builder-3d.spec).
@@ -144,7 +144,7 @@ function collectErrors(page: Page) {
   return errors;
 }
 
-test.describe("Autoplay policy and engine lifecycle", () => {
+test.describe("Autoplay policy and engine lifecycle", { tag: ["@audio", "@spatial"] }, () => {
   test("STATE: no AudioContext exists until Play is pressed — not on load, scroll, 3D input or keys", async ({ page }) => {
     await countContexts(page);
     const errors = collectErrors(page);
@@ -172,7 +172,7 @@ test.describe("Autoplay policy and engine lifecycle", () => {
     expect(errors).toEqual([]);
   });
 
-  test("REAL AUDIO: Play / Pause / Resume / Stop, volume and mute; muting keeps the 3D reacting", async ({ page }) => {
+  test("REAL AUDIO: Play / Pause / Resume / Stop, volume and mute; muting keeps the 3D reacting", { tag: "@smoke" }, async ({ page }) => {
     await page.goto(RELEASE);
     await ready(page);
     await waitForRender(page);
@@ -269,7 +269,7 @@ test.describe("Autoplay policy and engine lifecycle", () => {
   });
 });
 
-test.describe("Frequency analysis", () => {
+test.describe("Frequency analysis", { tag: ["@audio", "@spatial"] }, () => {
   test("REAL AUDIO: pure tones at 100 Hz, 1 kHz and 5 kHz land in bass, mid and treble", async ({ page }) => {
     await page.goto(SPACE);
     await ready(page);
@@ -309,7 +309,7 @@ test.describe("Frequency analysis", () => {
   });
 });
 
-test.describe("Visual reactivity (REAL RENDER with INJECTED features)", () => {
+test.describe("Visual reactivity (REAL RENDER with INJECTED features)", { tag: ["@audio", "@spatial"] }, () => {
   test("bass grows the release identity on screen; loudness raises its glow and the lights; stop restores the picture", async ({ page }) => {
     const errors = collectErrors(page);
     await page.goto(RELEASE);
@@ -405,7 +405,7 @@ test.describe("Visual reactivity (REAL RENDER with INJECTED features)", () => {
   });
 });
 
-test.describe("Failures and fallbacks", () => {
+test.describe("Failures and fallbacks", { tag: ["@audio", "@spatial"] }, () => {
   test("Web Audio unavailable: a clear message; the 3D view and object list still work", async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(window, "AudioContext", { value: undefined, configurable: true });

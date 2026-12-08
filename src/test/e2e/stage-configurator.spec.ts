@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures";
 
 /**
  * 3D Stage Configurator E2E. Needs WebGL (system Edge/Chrome provide it via SwiftShader headless).
@@ -54,7 +54,7 @@ async function mouseDrag(page: Page, from: { x: number; y: number }, to: { x: nu
   await page.mouse.up();
 }
 
-test.describe("3D Stage Configurator", () => {
+test.describe("3D Stage Configurator", { tag: ["@stage", "@studio"] }, () => {
   test.beforeEach(({}, testInfo) => {
     test.skip(testInfo.project.name.includes("mobile"), "desktop pointer tests; touch is covered below");
   });
@@ -132,7 +132,7 @@ test.describe("3D Stage Configurator", () => {
   // Saving/restoring writes the shared draft: covered in public-stage.spec.ts (serial workflow).
 });
 
-test.describe("3D Stage Configurator — layout & motion", () => {
+test.describe("3D Stage Configurator — layout & motion", { tag: ["@stage", "@studio"] }, () => {
   test.beforeEach(({}, testInfo) => {
     test.skip(testInfo.project.name.includes("mobile"), "desktop layout");
   });
@@ -197,7 +197,7 @@ test.describe("3D Stage Configurator — layout & motion", () => {
   });
 });
 
-test.describe("3D Stage Configurator — touch", () => {
+test.describe("3D Stage Configurator — touch", { tag: ["@stage", "@studio"] }, () => {
   test.beforeEach(({}, testInfo) => {
     test.skip(!testInfo.project.name.includes("mobile"), "touch-only");
   });
@@ -227,7 +227,7 @@ test.describe("3D Stage Configurator — touch", () => {
   });
 });
 
-test.describe("3D Stage — label collisions", () => {
+test.describe("3D Stage — label collisions", { tag: ["@stage", "@studio"] }, () => {
   const boxes = (page: Page) =>
     page.locator("[data-label-id]").evaluateAll((els) =>
       els
@@ -266,7 +266,7 @@ test.describe("3D Stage — label collisions", () => {
   });
 });
 
-test.describe("Studio sidebar", () => {
+test.describe("Studio sidebar", { tag: ["@stage", "@studio"] }, () => {
   test.beforeEach(({}, info) => {
     test.skip(info.project.name.includes("mobile"), "desktop sidebar");
   });

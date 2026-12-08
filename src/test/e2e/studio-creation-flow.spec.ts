@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures";
 
 /**
  * WS-08 Artist Studio creation flow (MOCK_ONLY): production-flow guidance,
@@ -20,7 +20,7 @@ async function createExperience(page: Page, title: string): Promise<string> {
 
 const STEP_TIMEOUT = 15_000; // cold route compiles on the dev server
 
-test.describe("Production flow", () => {
+test.describe("Production flow", { tag: ["@studio", "@publish"] }, () => {
   test("dashboard shows every step, the next action, and the independent stage", async ({ page }) => {
     await signIn(page, "studio@freefallers.com");
     await page.goto("/studio");
@@ -33,7 +33,7 @@ test.describe("Production flow", () => {
   });
 });
 
-test.describe("Experience editor — save state, readiness, preview", () => {
+test.describe("Experience editor — save state, readiness, preview", { tag: ["@studio", "@publish"] }, () => {
   test("unsaved edits are flagged and protected; saved drafts are checked and previewed", async ({ page }) => {
     await signIn(page, "studio@freefallers.com");
     const title = `E2E WS08 ${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -98,7 +98,7 @@ test.describe("Experience editor — save state, readiness, preview", () => {
   });
 });
 
-test.describe("Draft preview access", () => {
+test.describe("Draft preview access", { tag: ["@studio", "@publish"] }, () => {
   test("anonymous visitors go to login; fans are refused; API readiness is private", async ({ page }) => {
     await page.goto("/studio/experiences/exp_001/preview");
     await expect(page).toHaveURL(/\/login\?redirect=/);
@@ -110,7 +110,7 @@ test.describe("Draft preview access", () => {
   });
 });
 
-test.describe("Context between steps", () => {
+test.describe("Context between steps", { tag: ["@studio", "@publish"] }, () => {
   test("a release links to its experiences and starts a new one pre-linked", async ({ page }) => {
     await signIn(page, "studio@freefallers.com");
     await page.goto("/studio/releases/rel_001");

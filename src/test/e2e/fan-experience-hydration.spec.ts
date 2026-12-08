@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures";
 
 /**
  * The experience page is server-rendered. Its "Start Experience" button used to be
@@ -20,7 +20,7 @@ async function delayScripts(page: Page, ms = 2500) {
 const start = (page: Page) => page.getByRole("button", { name: /Start Experience/i });
 const createLink = (page: Page) => page.getByRole("link", { name: /Create Artwork/i });
 
-test.describe("Fan Experience before hydration", () => {
+test.describe("Fan Experience before hydration", { tag: ["@fan"] }, () => {
   test.beforeEach(({}, info) => {
     test.skip(
       info.project.name !== "edge" && info.project.name !== "mobile-edge",

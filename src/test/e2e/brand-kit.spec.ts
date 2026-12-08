@@ -1,11 +1,11 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 
 /**
  * Studio → Identity brand kit. Edits stay unsaved: the artist's branding is shared
  * state other specs read (artist page heading), and saving is covered by the
  * studio contract tests.
  */
-test.describe("Identity brand kit", () => {
+test.describe("Identity brand kit", { tag: ["@studio"] }, () => {
   test.beforeEach(async ({ page }) => {
     await page.request.post("/api/auth/signin", { data: { email: "studio@freefallers.com", password: "demo" } });
     await page.goto("/studio/identity");

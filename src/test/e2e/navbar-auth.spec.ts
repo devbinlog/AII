@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures";
 
 async function uiSignIn(page: Page, email: string, redirect = "/") {
   await page.goto(`/login?redirect=${encodeURIComponent(redirect)}`);
@@ -15,7 +15,7 @@ async function openMobileMenu(page: Page) {
   return page.getByRole("navigation", { name: "Mobile navigation" });
 }
 
-test.describe("Navbar reflects the session", () => {
+test.describe("Navbar reflects the session", { tag: ["@auth", "@public"] }, () => {
   test("anonymous: Sign in only, no Studio or account menu", async ({ page }, info) => {
     await page.goto("/explore");
     if (isMobile(info.project.name)) {
@@ -91,7 +91,7 @@ test.describe("Navbar reflects the session", () => {
   });
 });
 
-test.describe("Mobile menu robustness", () => {
+test.describe("Mobile menu robustness", { tag: ["@auth", "@public"] }, () => {
   test.beforeEach(({}, info) => {
     test.skip(!isMobile(info.project.name), "mobile menu");
   });
@@ -128,7 +128,7 @@ test.describe("Mobile menu robustness", () => {
   });
 });
 
-test.describe("Sign-in works before hydration", () => {
+test.describe("Sign-in works before hydration", { tag: ["@auth", "@public"] }, () => {
   test("a submit on the server-rendered form (JS still loading) signs in via form post", async ({ page }) => {
     await page.route(/\/_next\/static\/.*\.js/, async (r) => {
       await new Promise((ok) => setTimeout(ok, 3000));

@@ -2,17 +2,29 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./src/test/e2e",
-  // Reset the mock store to fixtures before each run (E2E_RESET_MOCK=0 to skip).
+  // WS-16: every test runs in its own mock namespace (src/test/e2e/fixtures.ts). Setup only
+  // checks that the server isolates namespaces; teardown fails the run if any request
+  // reached the shared mock store. The shared dev data is never reset by E2E.
   globalSetup: "./src/test/e2e/global-setup.ts",
+  globalTeardown: "./src/test/e2e/global-teardown.ts",
   fullyParallel: true,
   forbidOnly: !!process.env["CI"],
   retries: process.env["CI"] ? 2 : 0,
   ...(process.env["CI"] ? { workers: 1 } : {}),
-  reporter: [["html"], ["list"]],
+  // Compact console output (dots + failures) and machine-readable results for the summary
+  // script; the HTML report is written but never opened automatically.
+  reporter: [
+    ["dot"],
+    ["json", { outputFile: "test-results/e2e-results.json" }],
+    ["html", { open: "never" }],
+  ],
   use: {
     baseURL: process.env["PLAYWRIGHT_BASE_URL"] ?? "http://localhost:3000",
-    trace: "on-first-retry",
+    // Evidence only for failures: trace + screenshot are kept when a test fails (also
+    // without retries), and discarded for passing tests.
+    trace: "retain-on-failure",
     screenshot: "only-on-failure",
+    video: "off",
   },
   projects: [
     {
@@ -56,6 +68,9 @@ export default defineConfig({
     // dev server orphaned on Windows when only the wrapper is killed, and an orphaned
     // server later fails with EPIPE. A single node process tree exits with its parent.
     command: "node node_modules/next/dist/bin/next dev --turbopack",
+    // Development-only switch that lets the mock repositories honour the per-test namespace
+    // header (ignored in production and outside MOCK_ONLY).
+    env: { AII_E2E_MOCK_NAMESPACES: "1" },
     url: "http://localhost:3000",
     reuseExistingServer: !process.env["CI"],
     timeout: 120 * 1000,

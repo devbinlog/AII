@@ -5,8 +5,10 @@
 
 import Link from "next/link";
 import type { ResolvedPlacement, ResolvedScene } from "@/lib/spatial/resolve";
+import { useReducedMotion } from "@/components/three/webgl-support";
 import { SpatialViewport } from "./spatial-viewport";
 import { useSpatialController } from "./use-spatial-controller";
+import { SceneAudioPanel, useSceneAudio } from "./scene-audio";
 
 const btn =
   "inline-flex h-10 min-w-10 shrink-0 items-center justify-center border border-[var(--color-border-strong)] px-3 text-sm hover:border-[var(--color-fg)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-fg)]";
@@ -24,6 +26,8 @@ export function Immersive3DSpace({
   onNavigate?: (href: string) => void;
 }) {
   const c = useSpatialController(scene, onNavigate ? { navigate: onNavigate } : {});
+  const sound = useSceneAudio(scene);
+  const reducedMotion = useReducedMotion();
   const objects = scene.placements.filter((p) => p.selectable);
   const helpId = "space-help";
   const info = c.info;
@@ -56,6 +60,7 @@ export function Immersive3DSpace({
           gestureMode="full"
           maxDpr={2}
           lazy={false}
+          audio={sound.input}
           className="h-[62vh] min-h-[360px] w-full border border-[var(--color-border)] bg-[#07090d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-fg)]"
           fallback={
             <div>
@@ -70,6 +75,7 @@ export function Immersive3DSpace({
         </SpatialViewport>
 
         <aside className="flex flex-col gap-4">
+          <SceneAudioPanel audio={sound} variant="space" reducedMotion={reducedMotion} />
           <section className="min-h-36 border border-[var(--color-border)] bg-[var(--color-bg-secondary)] p-4" aria-live="polite" data-testid="space-info">
             {info ? (
               <>

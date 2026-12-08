@@ -10,8 +10,10 @@
 
 import Link from "next/link";
 import type { ResolvedScene } from "@/lib/spatial/resolve";
+import { useReducedMotion } from "@/components/three/webgl-support";
 import { SpatialViewport } from "./spatial-viewport";
 import { useSpatialController } from "./use-spatial-controller";
+import { SceneAudioPanel, useSceneAudio } from "./scene-audio";
 
 const btn =
   "inline-flex h-11 min-w-11 items-center justify-center border border-[rgba(245,245,240,0.3)] px-3 text-sm text-[#f5f5f0] hover:border-[#f5f5f0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f0]";
@@ -42,6 +44,8 @@ export function Context3DSection({
   spaceHref: string | null;
 }) {
   const c = useSpatialController(scene);
+  const sound = useSceneAudio(scene);
+  const reducedMotion = useReducedMotion();
   const objects = scene.placements.filter((p) => p.selectable);
   const helpId = `${context}-3d-help`;
   const infoLink = c.info?.link && c.info.link.href !== selfHref ? c.info.link : null;
@@ -55,6 +59,7 @@ export function Context3DSection({
         gestureMode="page-scroll"
         maxDpr={1.5}
         lazy
+        audio={sound.input}
         className="aspect-[4/3] w-full border border-[rgba(245,245,240,0.12)] bg-[#06080f] md:col-span-7 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5f5f0]"
         fallback={
           <div>
@@ -108,6 +113,8 @@ export function Context3DSection({
             Reset view
           </button>
         </div>
+
+        <SceneAudioPanel audio={sound} variant="context" reducedMotion={reducedMotion} />
 
         {objects.length > 0 && (
           <div role="group" aria-label="Objects in the 3D view" className="flex flex-wrap gap-2" data-testid="context-3d-objects">

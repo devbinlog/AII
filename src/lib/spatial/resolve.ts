@@ -16,6 +16,8 @@ import { validateScene, type ValidationIssue } from "./schema";
 import type {
   AnimationKind,
   Asset3D,
+  AudioMapping,
+  AudioSignalId,
   ColorRef,
   ContentRef,
   HexColor,
@@ -109,6 +111,8 @@ export interface ResolvedPlacement {
   idle: { animation: AnimationKind; speed: number } | null;
   onSelect: ResolvedAction[];
   onActivate: ResolvedAction[];
+  /** WS-15: this placement's sound mappings (copies; empty = static). */
+  audio: AudioMapping[];
 }
 
 export interface ResolvedScene {
@@ -120,6 +124,8 @@ export interface ResolvedScene {
   camera: Scene3DCamera;
   lighting: { ambient: number; lights: { kind: "directional" | "point" | "spot"; position: Vec3; color: HexColor; intensity: number }[] };
   placements: ResolvedPlacement[];
+  /** WS-15: the generated programme and lighting mapping (null = no sound for this scene). */
+  audio: { signal: AudioSignalId; lighting: AudioMapping | null } | null;
   issues: ValidationIssue[];
 }
 
@@ -317,6 +323,7 @@ export function resolveScene(input: unknown, assets: readonly Asset3D[], data: S
       idle: p.idle ? { ...p.idle } : null,
       onSelect,
       onActivate,
+      audio: (p.audio ?? []).map((m) => ({ ...m })),
     });
   }
 
@@ -338,6 +345,7 @@ export function resolveScene(input: unknown, assets: readonly Asset3D[], data: S
         lights: scene.lighting.lights.map((l) => ({ kind: l.kind, position: vec(l.position), color: color(l.color, palette), intensity: l.intensity })),
       },
       placements,
+      audio: scene.audio ? { signal: scene.audio.signal, lighting: scene.audio.lighting ? { ...scene.audio.lighting } : null } : null,
       issues,
     },
   };

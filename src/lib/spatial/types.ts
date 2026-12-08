@@ -113,6 +113,59 @@ export type Interaction3D =
   | { interactionId: string; trigger: InteractionTrigger; action: "RESET_CAMERA" }
   | { interactionId: string; trigger: InteractionTrigger; action: "SHOW_INFORMATION"; target: { placementId: string } };
 
+// ── Audio mapping (WS-15) ──────────────────────────────────────
+
+/**
+ * Generated test programmes the runtime may play (rendered in the browser from code in
+ * src/lib/audio/signals.ts). A scene names a key, never a URL: no external or uploaded audio.
+ */
+export const AUDIO_SIGNALS = ["pulse", "shimmer", "spectrum"] as const;
+export type AudioSignalId = (typeof AUDIO_SIGNALS)[number];
+
+/** Which measured feature drives a mapping (see FREQUENCY_BANDS in src/lib/audio/features.ts). */
+export const AUDIO_BANDS = ["BASS", "MID", "TREBLE", "RMS"] as const;
+export type AudioBand = (typeof AUDIO_BANDS)[number];
+
+/** Allow-listed outputs. Placement targets act on one placement; LIGHT_INTENSITY on the scene's lights. */
+export const PLACEMENT_AUDIO_TARGETS = ["OBJECT_SCALE", "MATERIAL_EMISSIVE_INTENSITY", "OBJECT_ROTATION_OFFSET"] as const;
+export const AUDIO_TARGETS = [...PLACEMENT_AUDIO_TARGETS, "LIGHT_INTENSITY"] as const;
+export type PlacementAudioTarget = (typeof PLACEMENT_AUDIO_TARGETS)[number];
+export type AudioTarget = (typeof AUDIO_TARGETS)[number];
+
+/**
+ * Upper bound of each output (an offset added at runtime, never stored into the scene) and the
+ * fastest it may change, which keeps brightness and size changes from flashing.
+ *   OBJECT_SCALE               fraction added to the placement's scale (0.5 = up to 1.5×)
+ *   MATERIAL_EMISSIVE_INTENSITY emissive intensity added to the effective material
+ *   OBJECT_ROTATION_OFFSET     radians added around the vertical axis
+ *   LIGHT_INTENSITY            fraction added to every scene light's intensity
+ */
+export const AUDIO_TARGET_LIMITS: Record<AudioTarget, { max: number; maxRatePerSec: number }> = {
+  OBJECT_SCALE: { max: 0.5, maxRatePerSec: 1.5 },
+  MATERIAL_EMISSIVE_INTENSITY: { max: 2, maxRatePerSec: 4 },
+  OBJECT_ROTATION_OFFSET: { max: 0.6, maxRatePerSec: 2 },
+  LIGHT_INTENSITY: { max: 1.5, maxRatePerSec: 3 },
+};
+
+export interface AudioMapping {
+  enabled: boolean;
+  sourceBand: AudioBand;
+  targetProperty: AudioTarget;
+  /** Gain applied to the 0..1 feature before mapping (0..4). */
+  sensitivity: number;
+  /** 0 = follows instantly … 0.95 = very slow (per 1/60 s). */
+  smoothing: number;
+  /** Output while sound is playing but silent … output at full feature level. */
+  minValue: number;
+  maxValue: number;
+}
+
+/** Scene-level sound: the generated programme to play and an optional lighting mapping. */
+export interface SceneAudio {
+  signal: AudioSignalId;
+  lighting?: AudioMapping;
+}
+
 // ── Placement ──────────────────────────────────────────────────
 
 /** Public content a placement stands for. Resolved against public data only. */
@@ -134,6 +187,8 @@ export interface Placement3D {
   interactionIds: string[];
   /** WS-14 (optional, additive): look of THIS placement only; absent = the asset's material. */
   materialOverride?: PlacementMaterialOverride;
+  /** WS-15 (optional, additive): sound-reactive offsets, one per target; absent = static. */
+  audio?: AudioMapping[];
 }
 
 // ── Scene ──────────────────────────────────────────────────────
@@ -185,6 +240,8 @@ export interface Scene3D {
   lighting: { ambient: number; lights: Scene3DLight[] };
   placements: Placement3D[];
   interactions: Interaction3D[];
+  /** WS-15 (optional, additive): sound for this scene; absent = no sound controls. */
+  audio?: SceneAudio;
   /** Monotonic per scene; a published scene is immutable — edits produce a new version. */
   version: number;
 }

@@ -5,6 +5,11 @@
 import { z } from "zod";
 import {
   ANIMATIONS,
+  AUDIO_BANDS,
+  AUDIO_SIGNALS,
+  AUDIO_TARGETS,
+  AUDIO_TARGET_LIMITS,
+  PLACEMENT_AUDIO_TARGETS,
   INTERACTION_TRIGGERS,
   PROCEDURAL_GENERATORS,
   SCENE_TYPES,
@@ -40,6 +45,44 @@ export const materialOverrideSchema = z
     roughness: z.number().min(0).max(1).optional(),
   })
   .refine((o) => Object.values(o).some((v) => v !== undefined), "an override needs at least one field");
+
+/**
+ * WS-15 audio mapping: allow-listed band and target, finite bounded numbers (zod rejects NaN
+ * and ±Infinity), minValue ≤ maxValue ≤ the target's limit. No expression, script or URL.
+ */
+export const audioMappingSchema = z
+  .strictObject({
+    enabled: z.boolean(),
+    sourceBand: z.enum(AUDIO_BANDS),
+    targetProperty: z.enum(AUDIO_TARGETS),
+    sensitivity: z.number().min(0).max(4),
+    smoothing: z.number().min(0).max(0.95),
+    minValue: z.number().min(0),
+    maxValue: z.number().min(0),
+  })
+  .superRefine((m, ctx) => {
+    const limit = AUDIO_TARGET_LIMITS[m.targetProperty].max;
+    if (m.maxValue > limit) ctx.addIssue({ code: "custom", path: ["maxValue"], message: `at most ${limit} for ${m.targetProperty}` });
+    if (m.minValue > m.maxValue) ctx.addIssue({ code: "custom", path: ["minValue"], message: "minValue must not exceed maxValue" });
+  });
+
+const placementTargets = new Set<string>(PLACEMENT_AUDIO_TARGETS);
+const placementAudio = z
+  .array(audioMappingSchema)
+  .max(PLACEMENT_AUDIO_TARGETS.length)
+  .superRefine((list, ctx) => {
+    const seen = new Set<string>();
+    list.forEach((m, i) => {
+      if (!placementTargets.has(m.targetProperty)) ctx.addIssue({ code: "custom", path: [i, "targetProperty"], message: `${m.targetProperty} is not a placement target` });
+      if (seen.has(m.targetProperty)) ctx.addIssue({ code: "custom", path: [i, "targetProperty"], message: `duplicate target ${m.targetProperty}` });
+      seen.add(m.targetProperty);
+    });
+  });
+
+const sceneAudio = z.strictObject({ signal: z.enum(AUDIO_SIGNALS), lighting: audioMappingSchema.optional() }).superRefine((a, ctx) => {
+  if (a.lighting && a.lighting.targetProperty !== "LIGHT_INTENSITY")
+    ctx.addIssue({ code: "custom", path: ["lighting", "targetProperty"], message: "scene lighting maps to LIGHT_INTENSITY only" });
+});
 
 const generator = z.enum(PROCEDURAL_GENERATORS);
 
@@ -98,6 +141,7 @@ export const placement3DSchema = z.strictObject({
   idle: z.strictObject({ animation: z.enum(ANIMATIONS), speed: z.number().min(0).max(4) }).optional(),
   interactionIds: z.array(id).max(8),
   materialOverride: materialOverrideSchema.optional(),
+  audio: placementAudio.optional(),
 });
 
 const light = z.strictObject({
@@ -140,6 +184,7 @@ export const scene3DSchema = z.strictObject({
   lighting: z.strictObject({ ambient: z.number().min(0).max(5), lights: z.array(light).max(MAX_LIGHTS) }),
   placements: z.array(placement3DSchema).max(MAX_PLACEMENTS),
   interactions: z.array(interaction3DSchema).max(MAX_PLACEMENTS * 4),
+  audio: sceneAudio.optional(),
   version,
 });
 

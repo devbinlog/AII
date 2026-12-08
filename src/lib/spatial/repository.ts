@@ -5,7 +5,7 @@
 // Fans only read PUBLISHED scenes. Returned data is a deep-frozen copy, so no caller can
 // mutate the stored snapshot (published versions are immutable).
 
-import { SPATIAL_ASSET_FIXTURES, SPATIAL_SCENE_FIXTURES } from "./fixtures";
+import { SPATIAL_ASSET_FIXTURES, SPATIAL_PUBLISHED_SCENES } from "./fixtures";
 import type { Asset3D, Scene3D, SceneType } from "./types";
 
 export interface PublishedSpatialScene {
@@ -38,9 +38,10 @@ export function createFixtureSpatialRepository(scenes: readonly Scene3D[], asset
     async getPublishedScene(artistId, sceneType, subjectId) {
       const needsSubject = sceneType === "release" || sceneType === "campaign";
       if (needsSubject && !subjectId) return null;
-      const scene = scenes.find(
-        (s) => s.artistId === artistId && s.sceneType === sceneType && (!needsSubject || subjectIdOf(s) === subjectId)
-      );
+      // Several published versions may exist (each immutable); fans see the newest.
+      const scene = scenes
+        .filter((s) => s.artistId === artistId && s.sceneType === sceneType && (!needsSubject || subjectIdOf(s) === subjectId))
+        .reduce<Scene3D | undefined>((best, s) => (!best || s.version > best.version ? s : best), undefined);
       if (!scene) return null;
       const used = new Set(scene.placements.map((p) => p.assetId));
       return deepFreeze(
@@ -139,7 +140,7 @@ export function getSpatialDraftStore(): SpatialDraftStore | null {
   return (process.env["NEXT_PUBLIC_DATA_MODE"] ?? "MOCK_ONLY") === "MOCK_ONLY" ? createMemoryDraftStore(draftMap, SPATIAL_ASSET_FIXTURES) : null;
 }
 
-const fixtureRepository = createFixtureSpatialRepository(SPATIAL_SCENE_FIXTURES, SPATIAL_ASSET_FIXTURES);
+const fixtureRepository = createFixtureSpatialRepository(SPATIAL_PUBLISHED_SCENES, SPATIAL_ASSET_FIXTURES);
 const emptyRepository: SpatialRepository = { getPublishedScene: async () => null };
 
 /**

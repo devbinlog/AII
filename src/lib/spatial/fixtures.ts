@@ -8,9 +8,14 @@
 // material override; the asset record itself is never copied or edited.
 // Content bindings use the existing public ids (releases rel_001/rel_002, campaign cmp_001);
 // titles, slugs and visibility come from the live repository at resolution time.
+//
+// WS-15 publishes version 2 of the space and of the Moonwave release scene: the same scene
+// plus sound (a generated programme and audio mappings), listed in SPATIAL_SCENE_SOUND_VERSIONS.
+// The version 1 objects above stay unchanged (published versions are immutable); the
+// repository reads both lists and serves the newest version of each scene.
 
 import { MOCK_IDS } from "@/lib/mock/fixtures";
-import { SPATIAL_SCHEMA_VERSION, type Asset3D, type Scene3D } from "./types";
+import { SPATIAL_SCHEMA_VERSION, type Asset3D, type AudioMapping, type Scene3D, type SceneAudio } from "./types";
 
 const ARTIST = MOCK_IDS.ARTIST_FREEFALLERS;
 
@@ -404,3 +409,51 @@ export const SPATIAL_SCENE_FIXTURES: Scene3D[] = [
     version: 1,
   },
 ];
+
+// ── WS-15: version 2 with sound ────────────────────────────────
+
+const map = (sourceBand: AudioMapping["sourceBand"], targetProperty: AudioMapping["targetProperty"], sensitivity: number, smoothing: number, maxValue: number): AudioMapping => ({
+  enabled: true,
+  sourceBand,
+  targetProperty,
+  sensitivity,
+  smoothing,
+  minValue: 0,
+  maxValue,
+});
+
+/** A new published version: a copy of `base` with sound added. `base` itself is not touched. */
+function withSound(sceneId: string, audio: SceneAudio, placements: Record<string, AudioMapping[]>): Scene3D {
+  const base = SPATIAL_SCENE_FIXTURES.find((s) => s.sceneId === sceneId)!;
+  const next = structuredClone(base);
+  next.version = base.version + 1;
+  next.audio = audio;
+  for (const p of next.placements) {
+    const audio = placements[p.placementId];
+    if (audio) p.audio = audio;
+  }
+  return next;
+}
+
+export const SPATIAL_SCENE_SOUND_VERSIONS: Scene3D[] = [
+  withSound(
+    SPATIAL_IDS.SCENE_SPACE,
+    { signal: "spectrum", lighting: map("RMS", "LIGHT_INTENSITY", 1.6, 0.6, 0.8) },
+    {
+      plc_space_identity: [map("BASS", "OBJECT_SCALE", 1.6, 0.45, 0.22), map("TREBLE", "MATERIAL_EMISSIVE_INTENSITY", 3, 0.4, 1.4)],
+      plc_space_release_1: [map("MID", "OBJECT_ROTATION_OFFSET", 3.5, 0.6, 0.5)],
+      plc_space_prism: [map("TREBLE", "MATERIAL_EMISSIVE_INTENSITY", 3.5, 0.4, 1.6)],
+    }
+  ),
+  withSound(
+    SPATIAL_IDS.SCENE_RELEASE_MOONWAVE,
+    { signal: "pulse", lighting: map("RMS", "LIGHT_INTENSITY", 1.4, 0.6, 0.6) },
+    {
+      plc_rel1_identity: [map("BASS", "OBJECT_SCALE", 1.5, 0.4, 0.18), map("RMS", "MATERIAL_EMISSIVE_INTENSITY", 1.5, 0.5, 1.2)],
+      plc_rel1_disc: [map("MID", "OBJECT_ROTATION_OFFSET", 3.5, 0.55, 0.6)],
+    }
+  ),
+];
+
+/** Every published scene version the mock repository serves (the newest per scene wins). */
+export const SPATIAL_PUBLISHED_SCENES: readonly Scene3D[] = [...SPATIAL_SCENE_FIXTURES, ...SPATIAL_SCENE_SOUND_VERSIONS];

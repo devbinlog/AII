@@ -158,6 +158,10 @@ export function SpatialViewport({ controller, label, helpId, gestureMode, maxDpr
         aria-hidden="true"
         data-testid="spatial-state"
         data-scene={controller.scene.sceneId}
+        data-artist={controller.scene.artistId}
+        data-materials={JSON.stringify(
+          Object.fromEntries(controller.scene.placements.map((p) => [p.placementId, { asset: p.assetId, color: p.material.color, emissive: p.material.emissive, override: p.materialOverride }]))
+        )}
         data-selected={controller.selectedId ?? ""}
         data-hovered={controller.hoveredId ?? ""}
         data-info={controller.infoId ?? ""}

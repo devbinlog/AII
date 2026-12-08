@@ -12,6 +12,9 @@ import { formatCount } from "@/lib/utils/format";
 import { CampaignHero } from "./_components/campaign-hero";
 import { CampaignMeta } from "./_components/campaign-meta";
 import { ShareButton } from "./_components/share-button";
+import { loadResolvedScene } from "@/lib/spatial/server";
+import type { ResolvedScene } from "@/lib/spatial/resolve";
+import { Context3DSection, type Context3DLink } from "@/components/spatial/context-3d-section";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -130,6 +133,34 @@ export default async function CampaignLandingPage({ params }: PageProps) {
 
   const isActive = campaign.status === "active";
 
+  // WS-14: this campaign's own 3D scene. Only reached for public, viewable campaigns (draft or
+  // ended ones returned above), and the resolver re-checks that the campaign is public.
+  let campaignScene: ResolvedScene | null = null;
+  let spaceHref: string | null = null;
+  try {
+    const [rel, cmp] = await Promise.all([
+      repo.release.listByArtist(artist.id, { page: 1, pageSize: 50 }),
+      repo.campaign.listByArtist(artist.id, { page: 1, pageSize: 50 }),
+    ]);
+    const [own, space] = await Promise.all([
+      loadResolvedScene(artist, rel.releases, cmp.campaigns, "campaign", campaign.id),
+      loadResolvedScene(artist, rel.releases, cmp.campaigns, "immersive"),
+    ]);
+    campaignScene = own?.ok && own.scene.placements.length > 0 ? own.scene : null;
+    spaceHref = space?.ok && space.scene.placements.length > 0 ? `/artists/${artist.slug}/space` : null;
+  } catch (e) {
+    console.warn(`[spatial] campaign ${campaign.slug}: 3D section skipped`, e);
+  }
+  const campaign3DLinks: Context3DLink[] = [
+    ...(isActive
+      ? [
+          { href: `/campaigns/${campaign.slug}/experience`, label: "Open the experience" },
+          { href: `/campaigns/${campaign.slug}/create`, label: "Make fan art" },
+        ]
+      : []),
+    { href: `/campaigns/${campaign.slug}/gallery`, label: "See the fan gallery" },
+  ];
+
   return (
     <main
       className="flex-1"
@@ -162,6 +193,31 @@ export default async function CampaignLandingPage({ params }: PageProps) {
 
       {/* Meta / Details */}
       <CampaignMeta campaign={campaign} artist={artist} experience={experience} />
+
+      {/* WS-14: interactive 3D (additive; absent when the campaign has no scene) */}
+      {campaignScene && (
+        <section
+          className="border-b"
+          style={{ borderColor: "var(--color-neutral-800)", backgroundColor: "var(--color-neutral-950)" }}
+          aria-labelledby="campaign-3d-title"
+        >
+          <div className="max-w-[var(--container-2xl)] mx-auto px-6 py-12 md:py-16">
+            <p className="caption-label mb-2" style={{ color: "var(--color-neutral-400)" }}>Identity in 3D</p>
+            <h2 id="campaign-3d-title" className="heading-editorial text-3xl mb-6" style={{ color: "var(--color-neutral-50)" }}>
+              Step into the campaign
+            </h2>
+            <Context3DSection
+              scene={campaignScene}
+              context="campaign"
+              label={`${campaign.title} by ${artist.name}, interactive 3D`}
+              intro={`${artist.name}'s identity sculpture in this campaign's colours, next to the campaign portal. Select the portal, then select it again to set it moving.`}
+              selfHref={`/campaigns/${encodeURIComponent(campaign.slug)}`}
+              ctas={campaign3DLinks}
+              spaceHref={spaceHref}
+            />
+          </div>
+        </section>
+      )}
 
       {/* Experience preview */}
       <section

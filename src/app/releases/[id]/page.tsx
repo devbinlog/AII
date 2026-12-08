@@ -10,6 +10,9 @@ import { isPublicCampaign, isPublicExperience, isPublicRelease } from "@/lib/pub
 import { Badge } from "@/components/ui/badge";
 import { formatDate, formatDuration, formatCount } from "@/lib/utils/format";
 import type { Artist, Campaign, Experience } from "@/types";
+import { loadResolvedScene } from "@/lib/spatial/server";
+import type { ResolvedScene } from "@/lib/spatial/resolve";
+import { Context3DSection } from "@/components/spatial/context-3d-section";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -90,12 +93,27 @@ export default async function ReleaseDetailPage({ params }: PageProps) {
   // Find linked campaign / experience
   let linkedExperience: Experience | null = null;
   let linkedCampaign: Campaign | null = null;
+  // WS-14: this release's own 3D scene (null when it has none → the page renders as before).
+  let releaseScene: ResolvedScene | null = null;
+  let spaceHref: string | null = null;
 
   if (artist) {
-    const [expResult, campResult] = await Promise.all([
+    const [expResult, campResult, relResult] = await Promise.all([
       repo.experience.listByArtist(artist.id, { page: 1, pageSize: 20 }),
       repo.campaign.listByArtist(artist.id, { page: 1, pageSize: 20 }),
+      repo.release.listByArtist(artist.id, { page: 1, pageSize: 50 }),
     ]);
+    // A 3D failure never breaks the release page: problems degrade to "no 3D section".
+    try {
+      const [own, space] = await Promise.all([
+        loadResolvedScene(artist, relResult.releases, campResult.campaigns, "release", release.id),
+        loadResolvedScene(artist, relResult.releases, campResult.campaigns, "immersive"),
+      ]);
+      releaseScene = own?.ok && own.scene.placements.length > 0 ? own.scene : null;
+      spaceHref = space?.ok && space.scene.placements.length > 0 ? `/artists/${artist.slug}/space` : null;
+    } catch (e) {
+      console.warn(`[spatial] release ${release.id}: 3D section skipped`, e);
+    }
     linkedExperience =
       expResult.experiences.find((e) => e.releaseId === release.id && isPublicExperience(e)) ?? null;
     if (linkedExperience) {
@@ -207,6 +225,31 @@ export default async function ReleaseDetailPage({ params }: PageProps) {
           </div>
         </div>
       </section>
+
+      {/* WS-14: interactive 3D (additive; absent when the release has no scene) */}
+      {releaseScene && artist && (
+        <section
+          className="border-b border-[var(--color-border)]"
+          style={{ backgroundColor: "#0a0a0a" }}
+          aria-labelledby="release-3d-title"
+        >
+          <div className="max-w-[var(--container-2xl)] mx-auto px-6 py-12 md:py-16">
+            <p className="caption-label mb-2" style={{ color: "rgba(245,245,240,0.62)" }}>Identity in 3D</p>
+            <h2 id="release-3d-title" className="heading-editorial text-2xl mb-6" style={{ color: "#f5f5f0" }}>
+              The release, as an object
+            </h2>
+            <Context3DSection
+              scene={releaseScene}
+              context="release"
+              label={`${release.title} by ${artist.name}, interactive 3D`}
+              intro={`${artist.name}'s identity sculpture, restyled for this release. Turn it, zoom in, or select an object.`}
+              selfHref={`/releases/${encodeURIComponent(release.id)}`}
+              ctas={[]}
+              spaceHref={spaceHref}
+            />
+          </div>
+        </section>
+      )}
 
       {/* Track list */}
       <section className="border-b border-[var(--color-border)]">

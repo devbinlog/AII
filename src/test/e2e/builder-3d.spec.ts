@@ -27,7 +27,7 @@ interface EditorState {
   cameraStart: { position: number[]; target: number[] };
   scene: { background: string; ambient: number; lights: number; floor: string };
   screen: Record<string, [number, number]>;
-  placements: { id: string; label: string; p: number[]; r: number[]; s: number; v: boolean; n: number; a?: string; o?: Record<string, unknown> | null }[];
+  placements: { id: string; label: string; p: number[]; r: number[]; s: number; v: boolean; n: number; a?: string; o?: Record<string, unknown> | null; au?: Record<string, unknown>[] | null }[];
 }
 
 const state = (page: Page): Promise<EditorState> =>
@@ -644,6 +644,89 @@ test.describe("3D builder (serial)", () => {
     await page.getByRole("option", { name: /Identity Sculpture copy/ }).click();
     await page.getByTestId("override-section").getByRole("button", { name: "Reset to asset default" }).click();
     await expect.poll(async () => (await placement(page, copy))?.o ?? null).toBeNull();
+  });
+
+  test("WS-15 sound: a placement's sound response and the scene's test signal — undoable, saved, previewed with real sound, never public", async ({ page, browser, baseURL }) => {
+    test.slow(); // one long journey: edit, undo, save, reload, preview with sound, fan check
+    type Hook = { __aiiAudio?: { snapshot: () => { state: string }; inject: (f: unknown) => void } };
+    await openBuilder(page);
+    await waitForEditorRender(page);
+    const audioOf = async (id: string) => (await placement(page, id))?.au ?? null;
+    const sceneAudio = async () => JSON.parse((await page.getByTestId("editor-state").getAttribute("data-scene-audio")) ?? "null") as { signal: string; lighting?: unknown } | null;
+
+    await page.getByRole("option", { name: /^Pedestal/ }).first().click();
+    const id = (await state(page)).selected;
+    expect((await placement(page, id))!.a).toBe("ast3d_ff_pedestal");
+    expect(await audioOf(id)).toBeNull();
+    const section = page.getByTestId("audio-section");
+    await section.getByTestId("audio-toggle-MATERIAL_EMISSIVE_INTENSITY").check();
+    await expect.poll(() => audioOf(id)).toEqual([
+      { enabled: true, sourceBand: "TREBLE", targetProperty: "MATERIAL_EMISSIVE_INTENSITY", sensitivity: 3, smoothing: 0.4, minValue: 0, maxValue: 1.2 },
+    ]);
+    await section.getByLabel("Glow sound band").selectOption("BASS");
+    await expect.poll(async () => (await audioOf(id))?.[0]?.["sourceBand"]).toBe("BASS");
+    const sens = section.getByLabel("Glow sensitivity");
+    await sens.fill("9");
+    await sens.press("Enter");
+    await expect.poll(async () => (await audioOf(id))?.[0]?.["sensitivity"]).toBe(4); // clamped to the schema limit
+
+    // Each setting is one undo step; redo restores it.
+    const undo = page.getByRole("button", { name: "Undo" });
+    const redo = page.getByRole("button", { name: "Redo" });
+    await undo.click();
+    await expect.poll(async () => (await audioOf(id))?.[0]?.["sensitivity"]).toBe(3);
+    await undo.click();
+    await undo.click();
+    await expect.poll(() => audioOf(id)).toBeNull();
+    for (let i = 0; i < 3; i++) await redo.click();
+    await expect.poll(async () => (await audioOf(id))?.[0]).toMatchObject({ sourceBand: "BASS", sensitivity: 4 });
+
+    // Scene sound: the generated programme (an allow-listed key, never a URL).
+    await page.getByRole("tab", { name: "Scene" }).click();
+    await page.getByLabel("Test signal").selectOption("pulse");
+    await expect.poll(async () => (await sceneAudio())?.signal).toBe("pulse");
+
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await expect(page.getByRole("status")).toContainText("Draft saved");
+    await page.reload();
+    await waitForEditorRender(page);
+    expect((await audioOf(id))?.[0]).toMatchObject({ sourceBand: "BASS", sensitivity: 4, targetProperty: "MATERIAL_EMISSIVE_INTENSITY" });
+    expect((await sceneAudio())?.signal).toBe("pulse");
+    // Only settings are stored — never live audio levels.
+    expect(await page.getByTestId("editor-state").getAttribute("data-placements")).not.toMatch(/"(bass|treble|rms|peak|isActive)"/);
+    const historyBefore = (await state(page)).history;
+
+    // Preview = the WS-12 viewer with the sound panel; real generated sound drives the draft mapping.
+    await page.getByRole("button", { name: "Preview" }).click();
+    const preview = page.getByTestId("builder-preview");
+    await expect(preview.getByTestId("audio-panel")).toHaveAttribute("data-signal", "pulse");
+    await expect(preview.getByTestId("spatial-viewport").locator("canvas")).toBeVisible({ timeout: 30000 });
+    await preview.getByRole("button", { name: "Play sound" }).click();
+    await expect(preview.getByTestId("audio-panel")).toHaveAttribute("data-state", "playing", { timeout: 10000 });
+    const effect = async () => (JSON.parse((await preview.getByTestId("spatial-state").getAttribute("data-audio")) ?? "{}") as { effects?: Record<string, { emissive: number }> }).effects?.[id]?.emissive ?? 0;
+    await expect.poll(effect, { timeout: 10000 }).toBeGreaterThan(0.1);
+    await page.getByRole("button", { name: "Back to editing" }).click();
+    expect(await page.evaluate(() => (window as Hook).__aiiAudio!.snapshot().state), "leaving the preview stops the sound").toBe("idle");
+    expect((await state(page)).history, "audio never adds history entries").toEqual(historyBefore);
+
+    // The public space still has the published sound settings: no response on this object.
+    const fan = await browser.newContext({ baseURL: baseURL! });
+    const fp = await fan.newPage();
+    await fp.goto(PUBLIC_SPACE);
+    await expect(fp.getByTestId("audio-panel")).toHaveAttribute("data-signal", "spectrum");
+    await fp.getByTestId("spatial-viewport").scrollIntoViewIfNeeded();
+    await expect.poll(() => fp.evaluate(() => !!(window as Hook).__aiiAudio), { timeout: 15000 }).toBe(true);
+    await fp.evaluate(() => (window as Hook).__aiiAudio!.inject({ bass: 1, treble: 1, rms: 1 }));
+    await expect.poll(async () => (await fp.getByTestId("spatial-state").getAttribute("data-audio")) ?? "", { timeout: 15000 }).toContain("plc_space_identity");
+    const pub = JSON.parse((await fp.getByTestId("spatial-state").getAttribute("data-audio"))!) as { effects: Record<string, unknown> };
+    expect(pub.effects[id]).toBeUndefined();
+    await fan.close();
+
+    // Reset sound response removes the field again (the placement is v1-shaped).
+    await page.getByRole("option", { name: /^Pedestal/ }).first().click();
+    await page.getByRole("tab", { name: "Object" }).click();
+    await page.getByTestId("audio-section").getByRole("button", { name: "Reset sound response" }).click();
+    await expect.poll(() => audioOf(id)).toBeNull();
   });
 });
 

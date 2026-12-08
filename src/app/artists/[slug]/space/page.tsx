@@ -39,7 +39,7 @@ export default async function ArtistSpacePage({ params }: PageProps) {
         </Link>
         <header className="mb-6 mt-4 flex flex-col gap-2 border-b pb-5 md:flex-row md:items-end md:justify-between" style={{ borderColor: artist.branding.primaryColor }}>
           <div>
-            <p className="caption-label" style={{ color: artist.branding.primaryColor }}>3D Space</p>
+            <p className="caption-label border-l-2 pl-2 text-[color:var(--color-fg-muted)]" style={{ borderColor: artist.branding.primaryColor }}>3D Space</p>
             <h1 className="heading-display mt-2" style={{ fontSize: "clamp(2.25rem,6vw,4.5rem)", lineHeight: 0.95 }}>
               {artist.name}
             </h1>

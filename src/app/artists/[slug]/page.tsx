@@ -323,7 +323,7 @@ export default async function ArtistProfilePage({ params }: PageProps) {
         <section className="border-b border-[var(--color-border)]" style={{ backgroundColor: "#0a0a0a", color: "#f5f5f0" }} aria-labelledby="identity-object-title">
           <div className="max-w-[var(--container-2xl)] mx-auto px-6 py-12 md:py-16 grid grid-cols-1 md:grid-cols-12 gap-8">
             <div className="md:col-span-3">
-              <p className="caption-label" style={{ color: artist.branding.primaryColor }}>Identity Object</p>
+              <p className="caption-label border-l-2 pl-2" style={{ color: "rgba(245,245,240,0.62)", borderColor: artist.branding.primaryColor }}>Identity Object</p>
               <h2 id="identity-object-title" className="heading-editorial text-3xl mt-3">Make your sound visible</h2>
             </div>
             <div className="md:col-span-9">

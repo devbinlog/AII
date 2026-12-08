@@ -375,8 +375,11 @@ test.describe("Visual reactivity (REAL RENDER with INJECTED features)", () => {
     await inject(page, { bass: 1, treble: 1, rms: 1 });
     await expect.poll(async () => (await diag(page))?.light ?? 0, { timeout: 8000 }).toBeGreaterThan(0.7);
     await panel(page).getByRole("slider", { name: "Effect strength" }).fill("50");
+    // On phones the panel is below the view; the canvas only draws (and reports) while visible.
+    await page.getByTestId("spatial-viewport").scrollIntoViewIfNeeded();
     await expect.poll(async () => (await diag(page))?.light ?? 0, { timeout: 8000 }).toBeLessThan(0.45);
     await panel(page).getByRole("checkbox", { name: "3D reacts to the sound" }).uncheck();
+    await page.getByTestId("spatial-viewport").scrollIntoViewIfNeeded();
     await expect(page.getByTestId("spatial-state")).toHaveAttribute("data-audio-active", "false");
     await expect.poll(async () => (await diag(page))?.light ?? -1, { timeout: 8000 }).toBe(0);
     await inject(page, null);

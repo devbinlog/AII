@@ -12,6 +12,8 @@ import { isPublicCampaign, isPublicExperience, isPublicRelease } from "@/lib/pub
 import { Badge } from "@/components/ui/badge";
 import { formatCount, formatDate, formatDuration, formatNumber } from "@/lib/utils/format";
 import type { Release, Experience } from "@/types";
+import { loadResolvedScene } from "@/lib/spatial/server";
+import { Embedded3DObject } from "@/components/spatial/embedded-3d-object";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -177,6 +179,14 @@ export default async function ArtistProfilePage({ params }: PageProps) {
   const campaigns = campaignResult.campaigns.filter(isPublicCampaign);
   const experiences = experienceResult.experiences.filter(isPublicExperience);
 
+  // Optional 3D identity object (WS-12). Absent or invalid scenes simply omit the section.
+  const [embedded, immersive] = await Promise.all([
+    loadResolvedScene(artist, releaseResult.releases, campaignResult.campaigns, "embedded"),
+    loadResolvedScene(artist, releaseResult.releases, campaignResult.campaigns, "immersive"),
+  ]);
+  const embeddedScene = embedded?.ok && embedded.scene.placements.length > 0 ? embedded.scene : null;
+  const spaceHref = immersive?.ok && immersive.scene.placements.length > 0 ? `/artists/${artist.slug}/space` : null;
+
   const socialEntries = Object.entries(artist.socialLinks).filter(
     ([, v]) => v !== undefined && v !== null && v !== ""
   );
@@ -307,6 +317,21 @@ export default async function ArtistProfilePage({ params }: PageProps) {
           </div>
         </div>
       </section>
+
+      {/* Identity Object — interactive 3D, shown only when the artist has a published embedded scene */}
+      {embeddedScene && (
+        <section className="border-b border-[var(--color-border)]" style={{ backgroundColor: "#0a0a0a", color: "#f5f5f0" }} aria-labelledby="identity-object-title">
+          <div className="max-w-[var(--container-2xl)] mx-auto px-6 py-12 md:py-16 grid grid-cols-1 md:grid-cols-12 gap-8">
+            <div className="md:col-span-3">
+              <p className="caption-label" style={{ color: artist.branding.primaryColor }}>Identity Object</p>
+              <h2 id="identity-object-title" className="heading-editorial text-3xl mt-3">Make your sound visible</h2>
+            </div>
+            <div className="md:col-span-9">
+              <Embedded3DObject scene={embeddedScene} artistName={artist.name} spaceHref={spaceHref} />
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Live Stage — shown only when a stage version is published */}
       {publishedStage && (

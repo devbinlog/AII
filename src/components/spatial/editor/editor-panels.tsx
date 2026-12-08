@@ -15,7 +15,8 @@ import {
 } from "@/lib/spatial/editor/document";
 import type { BuilderTargets } from "@/lib/spatial/editor/server";
 import type { BrandPalette } from "@/lib/spatial/resolve";
-import { ANIMATIONS, INTERACTION_ACTIONS, type Asset3D, type Asset3DMaterial, type ContentRef, type Interaction3D, type InteractionAction, type Placement3D, type Scene3D, type Scene3DLight } from "@/lib/spatial/types";
+import { effectiveMaterial } from "@/lib/spatial/resolve";
+import { ANIMATIONS, INTERACTION_ACTIONS, type Asset3D, type Asset3DMaterial, type PlacementMaterialOverride, type ContentRef, type Interaction3D, type InteractionAction, type Placement3D, type Scene3D, type Scene3DLight } from "@/lib/spatial/types";
 import { btnCls, ColorField, fieldCls, labelCls, NumberField, Vec3Fields } from "./editor-fields";
 
 // ── Hierarchy ───────────────────────────────────────────────────
@@ -118,6 +119,8 @@ export function ObjectInspector({
     visibility: (v: boolean) => void;
     content: (c: ContentRef | null) => void;
     material: (assetId: string, m: Partial<Asset3DMaterial>) => void;
+    /** WS-14: per-placement look (null = reset to the asset default, {} = start an override). */
+    override: (m: PlacementMaterialOverride | null) => void;
     duplicate: () => void;
     remove: () => void;
     focus: () => void;
@@ -237,6 +240,44 @@ export function ObjectInspector({
         </select>
         <p className="mt-1 text-xs text-[var(--color-fg-muted)]">Objects linked to content that isn&apos;t public are hidden from fans.</p>
       </section>
+
+      {asset && (
+        <section aria-label="Look of this object" className="flex flex-col gap-3 border-t border-[var(--color-border)] pt-3" data-testid="override-section">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={!!placement.materialOverride}
+              disabled={disabled}
+              onChange={(e) => on.override(e.target.checked ? {} : null)}
+              data-testid="override-toggle"
+            />
+            Give this object its own look
+          </label>
+          <p className="text-xs text-[var(--color-fg-muted)]">
+            {placement.materialOverride
+              ? "Only this object changes. The asset and its other placements keep the default."
+              : `Uses the default look of ${asset.name}.`}
+          </p>
+          {placement.materialOverride &&
+            (() => {
+              const eff = effectiveMaterial(asset.material, placement.materialOverride);
+              return (
+                <>
+                  <ColorField label="Own colour" value={eff.color} palette={palette} disabled={disabled} onCommit={(c) => on.override({ color: c })} />
+                  <ColorField label="Own glow colour" value={eff.emissive ?? "#000000"} palette={palette} disabled={disabled} onCommit={(c) => on.override({ emissive: c })} />
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <NumberField label="Own glow" testId="override-glow" value={eff.emissiveIntensity ?? 0} step={0.1} min={0} max={4} disabled={disabled} onCommit={(n) => on.override({ emissiveIntensity: n })} />
+                    <NumberField label="Own metal" testId="override-metal" value={eff.metalness ?? 0.2} step={0.05} min={0} max={1} disabled={disabled} onCommit={(n) => on.override({ metalness: n })} />
+                    <NumberField label="Own rough" testId="override-rough" value={eff.roughness ?? 0.6} step={0.05} min={0} max={1} disabled={disabled} onCommit={(n) => on.override({ roughness: n })} />
+                  </div>
+                  <button type="button" className={btnCls} disabled={disabled} onClick={() => on.override(null)}>
+                    Reset to asset default
+                  </button>
+                </>
+              );
+            })()}
+        </section>
+      )}
 
       {asset && (
         <section aria-label="Material" className="flex flex-col gap-3 border-t border-[var(--color-border)] pt-3">

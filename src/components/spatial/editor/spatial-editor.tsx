@@ -28,6 +28,9 @@ import {
   serializeDocument,
   setAmbient,
   setAssetMaterial,
+  setMaterialOverride,
+  enableMaterialOverride,
+  clearMaterialOverride,
   setCameraSettings,
   setContent,
   setEnvironment,
@@ -520,6 +523,14 @@ export function SpatialEditor({ artist, state, canEdit }: SpatialEditorProps) {
                     visibility: (v) => apply(setVisibility(doc, selected.placementId, v)),
                     content: (c) => apply(setContent(doc, selected.placementId, c)),
                     material: (id, m) => apply(setAssetMaterial(doc, id, m)),
+                    override: (m) =>
+                      apply(
+                        m === null
+                          ? clearMaterialOverride(doc, selected.placementId)
+                          : Object.keys(m).length === 0
+                            ? enableMaterialOverride(doc, selected.placementId)
+                            : setMaterialOverride(doc, selected.placementId, m)
+                      ),
                     duplicate,
                     remove,
                     focus: focusSelected,
@@ -579,7 +590,7 @@ export function SpatialEditor({ artist, state, canEdit }: SpatialEditorProps) {
         data-history={`${history.past.length}/${history.future.length}`}
         data-dirty={String(dirty)}
         data-revision={saved.revision ?? ""}
-        data-placements={JSON.stringify(doc.scene.placements.map((p) => ({ id: p.placementId, label: p.label, p: p.position, r: p.rotation, s: p.scale, v: p.visible, n: p.interactionIds.length })))}
+        data-placements={JSON.stringify(doc.scene.placements.map((p) => ({ id: p.placementId, label: p.label, p: p.position, r: p.rotation, s: p.scale, v: p.visible, n: p.interactionIds.length, a: p.assetId, o: p.materialOverride ?? null })))}
         data-camera-start={JSON.stringify({ position: doc.scene.camera.position, target: doc.scene.camera.target })}
         data-scene={JSON.stringify({ background: doc.scene.environment.background, ambient: doc.scene.lighting.ambient, lights: doc.scene.lighting.lights.length, floor: doc.scene.environment.floor })}
       />

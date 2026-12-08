@@ -11,7 +11,7 @@ import { Grid, OrbitControls, TransformControls } from "@react-three/drei";
 import { type Group, type Object3D, Vector3 } from "three";
 import type { CameraPose } from "@/lib/spatial/camera";
 import { focusPose, roundVec } from "@/lib/spatial/camera";
-import { resolveColor, resolveMaterial, resolveSource, type BrandPalette } from "@/lib/spatial/resolve";
+import { effectiveMaterial, resolveColor, resolveMaterial, resolveSource, type BrandPalette } from "@/lib/spatial/resolve";
 import type { Asset3D, Placement3D, Scene3D, Vec3 } from "@/lib/spatial/types";
 import { GltfObject, ProceduralObject } from "../spatial-objects";
 import { SceneBackdrop } from "../spatial-scene-parts";
@@ -69,10 +69,11 @@ function EditorObject({
   blockPick: () => boolean;
 }) {
   const material = useMemo(() => {
-    const m = resolveMaterial(asset?.material ?? { color: "#888888" }, palette);
+    // Asset default + this placement's override (WS-14) — the same rule the viewer uses.
+    const m = resolveMaterial(effectiveMaterial(asset?.material ?? { color: "#888888" }, placement.materialOverride), palette);
     // Hidden placements stay editable but are drawn as ghosts (the viewer skips them).
     return placement.visible ? m : { ...m, opacity: Math.min(m.opacity, 0.22) };
-  }, [asset, palette, placement.visible]);
+  }, [asset, palette, placement.visible, placement.materialOverride]);
   const source = useMemo(() => (asset ? resolveSource(asset).source : null), [asset]);
   const radius = asset?.bounds.radius ?? 0.5;
   // Stable ref callback: an inline one would detach/re-attach on every render.

@@ -8,6 +8,7 @@
 
 import { interaction3DSchema, MAX_LIGHTS, MAX_PLACEMENTS, validateAsset, validateScene, type ValidationIssue } from "../schema";
 import { lookupTrustedGltf } from "../assets-registry";
+import { effectiveMaterial } from "../resolve";
 import type { CameraPose } from "../camera";
 import {
   SPATIAL_SCHEMA_VERSION,
@@ -16,7 +17,9 @@ import {
   type ColorRef,
   type ContentRef,
   type Interaction3D,
+  type MaterialOverrideKey,
   type Placement3D,
+  type PlacementMaterialOverride,
   type ProceduralGenerator,
   type Scene3D,
   type Scene3DCamera,
@@ -381,6 +384,64 @@ export function setAssetMaterial(doc: SpatialDocument, assetId: string, patch: P
   if (patch.emissive !== undefined) material.emissive = patch.emissive;
   if (JSON.stringify(material) === JSON.stringify(asset.material)) return ok(doc);
   return ok({ ...doc, assets: doc.assets.map((a) => (a.assetId === assetId ? { ...a, material } : a)) });
+}
+
+// ── Placement material override (WS-14) ──
+// The override belongs to ONE placement: the asset and every other placement keep their look.
+
+const OVERRIDE_RANGES = { emissiveIntensity: [0, 4], metalness: [0, 1], roughness: [0, 1] } as const;
+
+/** Merges a patch into the placement's override (creating it). Same-reference result when nothing changes. */
+export function setMaterialOverride(doc: SpatialDocument, id: string, patch: PlacementMaterialOverride): Edit {
+  const p = doc.scene.placements.find((x) => x.placementId === id);
+  if (!p) return refuse(doc, "Nothing selected");
+  const unknown = Object.keys(patch).filter((k) => !(["color", "emissive", "emissiveIntensity", "metalness", "roughness"] as string[]).includes(k));
+  if (unknown.length) return refuse(doc, `Only colour, glow, metal and roughness can be overridden`);
+  for (const k of ["color", "emissive"] as const) if (patch[k] !== undefined && !isColorRef(patch[k])) return refuse(doc, "Colours are #rrggbb or a brand colour");
+  const next: PlacementMaterialOverride = { ...(p.materialOverride ?? {}) };
+  for (const [k, [lo, hi]] of Object.entries(OVERRIDE_RANGES) as [keyof typeof OVERRIDE_RANGES, readonly [number, number]][]) {
+    const v = patch[k];
+    if (v === undefined) continue;
+    if (!finite(v)) return refuse(doc, "Material values must be numbers");
+    next[k] = tidy(clamp(v, lo, hi), 1e-3);
+  }
+  if (patch.color !== undefined) next.color = patch.color;
+  if (patch.emissive !== undefined) next.emissive = patch.emissive;
+  if (Object.keys(next).length === 0) return ok(doc);
+  if (p.materialOverride && canonicalJson(next) === canonicalJson(p.materialOverride)) return ok(doc);
+  return ok(replacePlacement(doc, id, (x) => ({ ...x, materialOverride: next })));
+}
+
+/** Starts an override from the asset's current colour so the object looks the same until edited. */
+export function enableMaterialOverride(doc: SpatialDocument, id: string): Edit {
+  const p = doc.scene.placements.find((x) => x.placementId === id);
+  if (!p) return refuse(doc, "Nothing selected");
+  if (p.materialOverride) return ok(doc);
+  const asset = doc.assets.find((a) => a.assetId === p.assetId);
+  if (!asset) return refuse(doc, "Unknown asset");
+  return setMaterialOverride(doc, id, { color: asset.material.color });
+}
+
+/** "Reset to asset default": removes the override field entirely (v1 shape again). */
+export function clearMaterialOverride(doc: SpatialDocument, id: string): Edit {
+  const p = doc.scene.placements.find((x) => x.placementId === id);
+  if (!p) return refuse(doc, "Nothing selected");
+  if (!p.materialOverride) return ok(doc);
+  return ok(
+    replacePlacement(doc, id, (x) => {
+      const { materialOverride: _drop, ...rest } = x;
+      void _drop;
+      return rest;
+    })
+  );
+}
+
+/** The material a placement is drawn with in the document (asset default + override). */
+export function placementMaterial(doc: SpatialDocument, id: string): (Asset3DMaterial & { overridden: MaterialOverrideKey[] }) | null {
+  const p = doc.scene.placements.find((x) => x.placementId === id);
+  const asset = p && doc.assets.find((a) => a.assetId === p.assetId);
+  if (!p || !asset) return null;
+  return { ...effectiveMaterial(asset.material, p.materialOverride), overridden: Object.keys(p.materialOverride ?? {}) as MaterialOverrideKey[] };
 }
 
 export function placementsUsingAsset(doc: SpatialDocument, assetId: string): number {

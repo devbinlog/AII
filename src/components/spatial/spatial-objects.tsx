@@ -4,11 +4,12 @@
 // Every generator builds its own geometry/materials per mount (R3F disposes them on
 // unmount), so two views of the same asset never share a mutable material.
 
-import { useEffect, useRef, useState } from "react";
-import { useThree } from "@react-three/fiber";
-import { DoubleSide, Mesh, MeshStandardMaterial, type Object3D } from "three";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import { DoubleSide, Mesh, MeshStandardMaterial, type Group, type Object3D } from "three";
 import type { ProceduralGenerator } from "@/lib/spatial/types";
 import type { ResolvedMaterial, ResolvedSource } from "@/lib/spatial/resolve";
+import type { PlacementAudioEffect } from "@/lib/spatial/audio-runtime";
 import { loadTrustedGlb } from "./gltf-loader";
 
 interface GenProps {
@@ -18,9 +19,34 @@ interface GenProps {
   params: Record<string, number>;
 }
 
+/**
+ * WS-15: the transient audio offsets of the placement being drawn (null = no sound mapping,
+ * and always null in the Studio builder's editing canvas). Read inside useFrame only.
+ */
+export const AudioEffectContext = createContext<PlacementAudioEffect | null>(null);
+
+/**
+ * Adds the audio emissive offset on top of the declared intensity, per frame, on THIS
+ * mesh's own material. The declared prop stays the static value, so with no offset the
+ * material is exactly what React rendered (nothing is shared with other placements).
+ */
+function useAudioEmissive(base: number, scale: number) {
+  const fx = useContext(AudioEffectContext);
+  const ref = useRef<MeshStandardMaterial>(null);
+  useFrame(() => {
+    const m = ref.current;
+    if (!fx || !m) return;
+    const want = base + fx.emissive * scale;
+    if (m.emissiveIntensity !== want) m.emissiveIntensity = want;
+  });
+  return ref;
+}
+
 function BrandMaterial({ m, boost, emissiveScale = 1, flat = false }: { m: ResolvedMaterial; boost: number; emissiveScale?: number; flat?: boolean }) {
+  const ref = useAudioEmissive((m.emissiveIntensity + boost) * emissiveScale, emissiveScale);
   return (
     <meshStandardMaterial
+      ref={ref}
       color={m.color}
       emissive={m.emissive}
       emissiveIntensity={(m.emissiveIntensity + boost) * emissiveScale}
@@ -231,6 +257,17 @@ export function GltfObject({
   }, [source.assetKey]);
 
   const invalidate = useThree((s) => s.invalidate);
+  const fx = useContext(AudioEffectContext);
+  const holder = useRef<Group>(null);
+  // WS-15: audio emissive offset on this instance's own (cloned) materials.
+  useFrame(() => {
+    const h = holder.current;
+    if (!fx || !h) return;
+    const want = material.emissiveIntensity + boost + fx.emissive;
+    h.traverse((o) => {
+      if (o instanceof Mesh && o.material instanceof MeshStandardMaterial && o.material.emissiveIntensity !== want) o.material.emissiveIntensity = want;
+    });
+  });
   // Theme the per-instance materials from the asset material (+ highlight boost).
   useEffect(() => {
     for (const m of root ? owned.current : []) {
@@ -255,5 +292,9 @@ export function GltfObject({
       </mesh>
     );
   }
-  return <primitive object={root} />;
+  return (
+    <group ref={holder}>
+      <primitive object={root} />
+    </group>
+  );
 }

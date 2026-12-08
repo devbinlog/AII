@@ -5,7 +5,8 @@
 // drag tooling in components/stage/stage-canvas.tsx).
 //
 // Rendering strategy:
-//   frameloop "always"  while visible AND some object has idle motion AND motion is allowed
+//   frameloop "always"  while visible AND (some object has idle motion AND motion is allowed,
+//                       OR sound is playing and the scene has audio mappings — WS-15)
 //   frameloop "demand"  otherwise (renders on input, prop changes, camera moves, one-shot animations)
 //   frameloop "never"   while paused (offscreen / tab hidden)
 
@@ -16,9 +17,12 @@ import { type Group, Vector3 } from "three";
 import { clampPanTarget, dolly, fitToAspect, focusPose, initialPose, orbit, roundVec, type CameraPose } from "@/lib/spatial/camera";
 import type { ResolvedPlacement, ResolvedScene } from "@/lib/spatial/resolve";
 import type { AnimationKind, Vec3 } from "@/lib/spatial/types";
-import { GltfObject, ProceduralObject, type GltfStatus } from "./spatial-objects";
+import { createAudioReactor, type AudioReactor, type PlacementAudioEffect } from "@/lib/spatial/audio-runtime";
+import { SILENT_FEATURES } from "@/lib/audio/features";
+import type { AudioFeatureSource } from "@/lib/audio/engine";
+import { AudioEffectContext, GltfObject, ProceduralObject, type GltfStatus } from "./spatial-objects";
 import { spatialKeys, spatialSession } from "./spatial-session";
-import { SceneBackdrop } from "./spatial-scene-parts";
+import { SceneBackdrop, type LightGain } from "./spatial-scene-parts";
 
 export type CameraCommand =
   | { kind: "reset"; nonce: number }
@@ -30,6 +34,15 @@ export interface AnimationTrigger {
   animation: AnimationKind;
   durationMs: number;
   nonce: number;
+}
+
+/** WS-15: where audio features come from and whether the scene should react right now. */
+export interface SpatialAudioInput {
+  source: AudioFeatureSource;
+  /** Sound playing (or test features injected) AND the viewer's "3D reacts" switch on. */
+  active: boolean;
+  /** Effect strength 0..1 chosen by the viewer. */
+  intensity: number;
 }
 
 export interface SpatialCanvasProps {
@@ -50,6 +63,8 @@ export interface SpatialCanvasProps {
   diagnostics: (key: string, value: string) => void;
   onGltfStatus?: (placementId: string, status: GltfStatus, detail?: string) => void;
   onContextLost?: () => void;
+  /** WS-15: sound reactivity (absent = the scene is drawn exactly as in WS-12..14). */
+  audio?: SpatialAudioInput | null;
 }
 
 interface ControlsLike {
@@ -69,6 +84,7 @@ const sceneKey = (s: ResolvedScene) => spatialKeys.scene(s);
 function SpatialObject({
   artistId,
   placement,
+  fx,
   highlight,
   trigger,
   reducedMotion,
@@ -77,6 +93,8 @@ function SpatialObject({
   onGltfStatus,
 }: {
   artistId: string;
+  /** Transient audio offsets for this placement (null = no mapping). */
+  fx: PlacementAudioEffect | null;
   placement: ResolvedPlacement;
   highlight: 0 | 1 | 2;
   trigger: AnimationTrigger | undefined;
@@ -132,6 +150,11 @@ function SpatialObject({
         oneShot.current = null;
       } else invalidate();
     }
+    // Audio offsets are added on the inner group only; the stored transform is never touched.
+    if (fx) {
+      rotY += fx.rotation;
+      scale *= 1 + fx.scale;
+    }
     g.rotation.y = rotY;
     g.position.y = lift;
     g.scale.setScalar(scale);
@@ -142,6 +165,7 @@ function SpatialObject({
   return (
     <group position={placement.position} rotation={placement.rotation} scale={placement.scale} userData={{ placementId: placement.placementId }}>
       <group ref={inner}>
+        <AudioEffectContext.Provider value={fx}>
         {placement.source.kind === "procedural" ? (
           <ProceduralObject generator={placement.source.generator} params={placement.source.params} material={placement.material} boost={boost} />
         ) : (
@@ -152,6 +176,7 @@ function SpatialObject({
             onStatus={(s, d) => onGltfStatus?.(placement.placementId, s, d)}
           />
         )}
+        </AudioEffectContext.Provider>
       </group>
       {placement.selectable && (
         <mesh
@@ -353,6 +378,42 @@ function Probe({ scene, diagnostics }: { scene: ResolvedScene; diagnostics: Spat
   return null;
 }
 
+/**
+ * WS-15: advances the scene's audio reactor once per rendered frame. Features are sampled by
+ * the source at its own rate (the engine throttles the FFT); offsets are written into the
+ * reactor's objects, never into React state. When the sound stops it keeps the demand loop
+ * going until every offset is back at exactly 0.
+ */
+function AudioDriver({
+  reactor,
+  audio,
+  reducedMotion,
+  diagnostics,
+}: {
+  reactor: AudioReactor;
+  audio: SpatialAudioInput;
+  reducedMotion: boolean;
+  diagnostics: SpatialCanvasProps["diagnostics"];
+}) {
+  const invalidate = useThree((s) => s.invalidate);
+  const resting = useRef(true);
+  useEffect(() => invalidate(), [audio.active, invalidate]);
+  useFrame((_, delta) => {
+    const f = audio.active ? audio.source.read(performance.now()) : SILENT_FEATURES;
+    const moving = reactor.step(f, delta, { reducedMotion, intensity: audio.intensity });
+    if (!audio.active && moving) invalidate();
+    if (moving || audio.active || !resting.current) {
+      const r = (v: number) => Math.round(v * 1000) / 1000;
+      diagnostics(
+        "audio",
+        JSON.stringify({ active: audio.active, features: { bass: r(f.bass), mid: r(f.mid), treble: r(f.treble), rms: r(f.rms), peak: r(f.peak) }, ...reactor.snapshot() })
+      );
+    }
+    resting.current = !moving && !audio.active;
+  });
+  return null;
+}
+
 function ContextWatch({ onLost }: { onLost?: () => void }) {
   const gl = useThree((s) => s.gl);
   useEffect(() => {
@@ -371,7 +432,12 @@ export function SpatialCanvas(props: SpatialCanvasProps) {
   const { scene, selectedId, hoveredId, onHover, onPick, command, animations, reducedMotion, paused, gestureMode, maxDpr, diagnostics } = props;
   const [dpr, setDpr] = useState(maxDpr);
   const idle = scene.placements.some((p) => p.idle);
-  const frameloop = paused ? "never" : idle && !reducedMotion ? "always" : "demand";
+  // One reactor per mounted scene: offsets never cross to another canvas, page or placement.
+  const reactor = useMemo(() => createAudioReactor({ placements: scene.placements, lighting: scene.audio?.lighting ?? null }), [scene]);
+  const lightGain = useCallback<LightGain>(() => reactor.light, [reactor]);
+  const audio = props.audio ?? null;
+  const reacting = !!audio?.active && reactor.reactive;
+  const frameloop = paused ? "never" : (idle && !reducedMotion) || reacting ? "always" : "demand";
   // Initial pose is read once per mount; later changes go through CameraRig, never props.
   const [start] = useState<CameraPose>(() => spatialSession.getCamera(sceneKey(scene)) ?? initialPose(scene.camera));
 
@@ -390,12 +456,14 @@ export function SpatialCanvas(props: SpatialCanvasProps) {
       data-testid="spatial-canvas"
     >
       <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(maxDpr)} />
-      <SceneBackdrop environment={scene.environment} lighting={scene.lighting} />
+      {audio && reactor.reactive && <AudioDriver reactor={reactor} audio={audio} reducedMotion={reducedMotion} diagnostics={diagnostics} />}
+      <SceneBackdrop environment={scene.environment} lighting={scene.lighting} {...(scene.audio?.lighting ? { lightGain } : {})} />
       {scene.placements.map((p) => (
         <SpatialObject
           key={p.placementId}
           artistId={scene.artistId}
           placement={p}
+          fx={reactor.effectFor(p.placementId)}
           highlight={p.placementId === selectedId ? 2 : p.placementId === hoveredId ? 1 : 0}
           trigger={animations[p.placementId]}
           reducedMotion={reducedMotion}

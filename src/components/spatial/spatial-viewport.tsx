@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { CanvasBoundary, useReducedMotion, useWebGLSupport } from "@/components/three/webgl-support";
 import type { GltfStatus } from "./spatial-objects";
 import type { SpatialController } from "./use-spatial-controller";
+import type { SpatialAudioInput } from "./spatial-canvas";
 
 const SpatialCanvas = dynamic(() => import("./spatial-canvas").then((m) => m.SpatialCanvas), {
   ssr: false,
@@ -36,9 +37,11 @@ export interface SpatialViewportProps {
   className: string;
   fallback: ReactNode;
   children?: ReactNode;
+  /** WS-15: sound reactivity for the canvas (absent = static scene). */
+  audio?: SpatialAudioInput | null;
 }
 
-export function SpatialViewport({ controller, label, helpId, gestureMode, maxDpr, lazy, className, fallback, children }: SpatialViewportProps) {
+export function SpatialViewport({ controller, label, helpId, gestureMode, maxDpr, lazy, className, fallback, children, audio }: SpatialViewportProps) {
   const webgl = useWebGLSupport();
   const reducedMotion = useReducedMotion();
   const box = useRef<HTMLDivElement>(null);
@@ -141,6 +144,7 @@ export function SpatialViewport({ controller, label, helpId, gestureMode, maxDpr
             diagnostics={diagnostics}
             onGltfStatus={onGltfStatus}
             onContextLost={onContextLost}
+            audio={audio ?? null}
           />
         </CanvasBoundary>
       ) : (
@@ -168,6 +172,7 @@ export function SpatialViewport({ controller, label, helpId, gestureMode, maxDpr
         data-reduced-motion={String(reducedMotion)}
         data-paused={String(!onScreen || !tabVisible)}
         data-gltf={JSON.stringify(gltf)}
+        data-audio-active={String(!!audio?.active)}
       />
       <p className="sr-only" aria-live="polite">
         {controller.announcement}

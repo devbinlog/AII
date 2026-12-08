@@ -3,7 +3,9 @@
 // Scene pieces shared by the fan viewer (spatial-canvas.tsx) and the Studio builder
 // (editor/editor-canvas.tsx), so both draw the same environment, lights and objects.
 
-import { BackSide } from "three";
+import { useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import { BackSide, type Light } from "three";
 import type { ResolvedScene } from "@/lib/spatial/resolve";
 
 type Environment = ResolvedScene["environment"];
@@ -30,17 +32,33 @@ export function GalleryFloor() {
   );
 }
 
-export function SceneLights({ lighting }: { lighting: Lighting }) {
+/** WS-15: reads the transient light gain (fraction added to each light's intensity); absent in the builder. */
+export type LightGain = () => number;
+
+export function SceneLights({ lighting, gain }: { lighting: Lighting; gain?: LightGain }) {
+  const refs = useRef<(Light | null)[]>([]);
+  useFrame(() => {
+    if (!gain) return;
+    const g = gain();
+    lighting.lights.forEach((l, i) => {
+      const light = refs.current[i];
+      const want = l.intensity * (1 + g);
+      if (light && light.intensity !== want) light.intensity = want;
+    });
+  });
+  const at = (i: number) => (el: Light | null) => {
+    refs.current[i] = el;
+  };
   return (
     <>
       <ambientLight intensity={lighting.ambient} />
       {lighting.lights.map((l, i) =>
         l.kind === "directional" ? (
-          <directionalLight key={i} position={l.position} color={l.color} intensity={l.intensity} />
+          <directionalLight key={i} ref={at(i)} position={l.position} color={l.color} intensity={l.intensity} />
         ) : l.kind === "point" ? (
-          <pointLight key={i} position={l.position} color={l.color} intensity={l.intensity} distance={30} decay={2} />
+          <pointLight key={i} ref={at(i)} position={l.position} color={l.color} intensity={l.intensity} distance={30} decay={2} />
         ) : (
-          <spotLight key={i} position={l.position} color={l.color} intensity={l.intensity} angle={0.55} penumbra={0.7} distance={30} decay={2} />
+          <spotLight key={i} ref={at(i)} position={l.position} color={l.color} intensity={l.intensity} angle={0.55} penumbra={0.7} distance={30} decay={2} />
         )
       )}
     </>
@@ -48,12 +66,12 @@ export function SceneLights({ lighting }: { lighting: Lighting }) {
 }
 
 /** Background colour, fog, lights and floor of a scene. */
-export function SceneBackdrop({ environment, lighting }: { environment: Environment; lighting: Lighting }) {
+export function SceneBackdrop({ environment, lighting, lightGain }: { environment: Environment; lighting: Lighting; lightGain?: LightGain }) {
   return (
     <>
       <color attach="background" args={[environment.background]} />
       {environment.fog && <fog attach="fog" args={[environment.background, environment.fog.near, environment.fog.far]} />}
-      <SceneLights lighting={lighting} />
+      <SceneLights lighting={lighting} {...(lightGain ? { gain: lightGain } : {})} />
       {environment.floor === "gallery" && <GalleryFloor />}
     </>
   );

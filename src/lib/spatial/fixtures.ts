@@ -1,7 +1,11 @@
 // WS-12 fixture library for the mock data mode: one artist (Freefallers), five assets,
-// two scenes that place the SAME identity asset in different contexts:
-//   scn3d_ff_profile — embedded object on the artist profile
-//   scn3d_ff_space   — immersive digital gallery at /artists/[slug]/space
+// scenes that place the SAME identity asset in different contexts:
+//   scn3d_ff_profile        — embedded object on the artist profile (WS-12)
+//   scn3d_ff_space          — immersive digital gallery at /artists/[slug]/space (WS-12)
+//   scn3d_ff_rel_moonwave   — the Moonwave EP release page (WS-14)
+//   scn3d_ff_cmp_moonwave   — the Moonwave fan-artwork campaign page (WS-14)
+// The WS-14 scenes reuse the identity asset unchanged and give it a per-placement
+// material override; the asset record itself is never copied or edited.
 // Content bindings use the existing public ids (releases rel_001/rel_002, campaign cmp_001);
 // titles, slugs and visibility come from the live repository at resolution time.
 
@@ -18,6 +22,8 @@ export const SPATIAL_IDS = {
   ASSET_PRISM: "ast3d_ff_prism",
   SCENE_PROFILE: "scn3d_ff_profile",
   SCENE_SPACE: "scn3d_ff_space",
+  SCENE_RELEASE_MOONWAVE: "scn3d_ff_rel_moonwave",
+  SCENE_CAMPAIGN_MOONWAVE: "scn3d_ff_cmp_moonwave",
 } as const;
 
 export const SPATIAL_ASSET_FIXTURES: Asset3D[] = [
@@ -241,6 +247,158 @@ export const SPATIAL_SCENE_FIXTURES: Scene3D[] = [
         action: "PLAY_ANIMATION",
         target: { placementId: "plc_space_prism" },
         parameters: { animation: "spin", durationMs: 1600 },
+      },
+    ],
+    version: 1,
+  },
+  {
+    schemaVersion: SPATIAL_SCHEMA_VERSION,
+    sceneId: SPATIAL_IDS.SCENE_RELEASE_MOONWAVE,
+    artistId: ARTIST,
+    sceneType: "release",
+    subject: { kind: "release", releaseId: MOCK_IDS.RELEASE_MOONWAVE },
+    name: "Moonwave EP object",
+    environment: { background: "#06080f", fog: null, floor: "none" },
+    camera: {
+      position: [0, 0.7, 5.2],
+      target: [0, 0.1, 0],
+      fov: 40,
+      minDistance: 2.8,
+      maxDistance: 8,
+      maxPolarAngle: Math.PI * 0.85,
+      enablePan: false,
+      panRadius: 0,
+    },
+    lighting: {
+      ambient: 0.4,
+      lights: [
+        { kind: "directional", position: [3, 4, 5], color: "#dfe6ff", intensity: 1.5 },
+        { kind: "point", position: [-3, -1, 2], color: "#4d6bff", intensity: 14 },
+      ],
+    },
+    placements: [
+      {
+        placementId: "plc_rel1_identity",
+        assetId: SPATIAL_IDS.ASSET_IDENTITY,
+        position: [-0.75, 0.15, 0],
+        rotation: [0, 0, 0],
+        scale: 0.9,
+        visible: true,
+        label: "Identity Sculpture",
+        content: { kind: "artist" },
+        idle: { animation: "spin", speed: 0.35 },
+        interactionIds: ["int_rel1p_info", "int_rel1p_spin"],
+        // Moonwave look: cool blue chrome instead of the brand red — this page only.
+        materialOverride: { color: "#7aa2ff", emissive: "#2b4cff", emissiveIntensity: 0.45, metalness: 0.85, roughness: 0.2 },
+      },
+      {
+        placementId: "plc_rel1_disc",
+        assetId: SPATIAL_IDS.ASSET_RELEASE_DISC,
+        position: [1.15, 0.1, 0.2],
+        rotation: [0, -0.5, 0],
+        scale: 1,
+        visible: true,
+        label: "Release",
+        content: { kind: "release", releaseId: MOCK_IDS.RELEASE_MOONWAVE },
+        idle: { animation: "float", speed: 0.8 },
+        interactionIds: ["int_rel1p_disc_info", "int_rel1p_disc_focus"],
+      },
+    ],
+    interactions: [
+      { interactionId: "int_rel1p_info", trigger: "select", action: "SHOW_INFORMATION", target: { placementId: "plc_rel1_identity" } },
+      {
+        interactionId: "int_rel1p_spin",
+        trigger: "select",
+        action: "PLAY_ANIMATION",
+        target: { placementId: "plc_rel1_identity" },
+        parameters: { animation: "spin", durationMs: 1200 },
+      },
+      { interactionId: "int_rel1p_disc_info", trigger: "select", action: "SHOW_INFORMATION", target: { placementId: "plc_rel1_disc" } },
+      { interactionId: "int_rel1p_disc_focus", trigger: "select", action: "FOCUS_OBJECT", target: { placementId: "plc_rel1_disc" } },
+    ],
+    version: 1,
+  },
+  {
+    schemaVersion: SPATIAL_SCHEMA_VERSION,
+    sceneId: SPATIAL_IDS.SCENE_CAMPAIGN_MOONWAVE,
+    artistId: ARTIST,
+    sceneType: "campaign",
+    subject: { kind: "campaign", campaignId: MOCK_IDS.CAMPAIGN_MOONWAVE_FAN },
+    name: "Moonwave fan campaign portal",
+    environment: { background: "#050c10", fog: null, floor: "none" },
+    camera: {
+      position: [0, 1.2, 6.4],
+      target: [0, 0.9, 0],
+      fov: 42,
+      minDistance: 3.2,
+      maxDistance: 10,
+      maxPolarAngle: Math.PI * 0.8,
+      enablePan: false,
+      panRadius: 0,
+    },
+    lighting: {
+      ambient: 0.45,
+      lights: [
+        { kind: "directional", position: [3, 5, 5], color: "#ffffff", intensity: 1.3 },
+        { kind: "point", position: [2.5, 2, 2], color: "#38d9f2", intensity: 16 },
+      ],
+    },
+    placements: [
+      {
+        placementId: "plc_cmp1_identity",
+        assetId: SPATIAL_IDS.ASSET_IDENTITY,
+        position: [-1.3, 1.0, 0],
+        rotation: [0, 0, 0],
+        scale: 0.85,
+        visible: true,
+        label: "Identity Sculpture",
+        content: { kind: "artist" },
+        idle: { animation: "spin", speed: 0.35 },
+        interactionIds: ["int_cmp1p_info", "int_cmp1p_pulse"],
+        // Campaign style: cyan glow — this placement only.
+        materialOverride: { color: "#38d9f2", emissive: "#38d9f2", emissiveIntensity: 0.7 },
+      },
+      {
+        // Same asset again in the same scene with NO override: keeps the brand-red default.
+        placementId: "plc_cmp1_echo",
+        assetId: SPATIAL_IDS.ASSET_IDENTITY,
+        position: [-2.6, 0.2, -1.2],
+        rotation: [0, 0, 0],
+        scale: 0.35,
+        visible: true,
+        label: "Identity echo",
+        interactionIds: [],
+      },
+      {
+        placementId: "plc_cmp1_portal",
+        assetId: SPATIAL_IDS.ASSET_PORTAL,
+        position: [1.4, 0, 0],
+        rotation: [0, -0.4, 0],
+        scale: 0.9,
+        visible: true,
+        label: "Campaign",
+        content: { kind: "campaign", campaignId: MOCK_IDS.CAMPAIGN_MOONWAVE_FAN },
+        idle: { animation: "pulse", speed: 0.6 },
+        interactionIds: ["int_cmp1p_portal_info", "int_cmp1p_portal_focus", "int_cmp1p_portal_pulse"],
+      },
+    ],
+    interactions: [
+      { interactionId: "int_cmp1p_info", trigger: "select", action: "SHOW_INFORMATION", target: { placementId: "plc_cmp1_identity" } },
+      {
+        interactionId: "int_cmp1p_pulse",
+        trigger: "select",
+        action: "PLAY_ANIMATION",
+        target: { placementId: "plc_cmp1_identity" },
+        parameters: { animation: "pulse", durationMs: 900 },
+      },
+      { interactionId: "int_cmp1p_portal_info", trigger: "select", action: "SHOW_INFORMATION", target: { placementId: "plc_cmp1_portal" } },
+      { interactionId: "int_cmp1p_portal_focus", trigger: "select", action: "FOCUS_OBJECT", target: { placementId: "plc_cmp1_portal" } },
+      {
+        interactionId: "int_cmp1p_portal_pulse",
+        trigger: "activate",
+        action: "PLAY_ANIMATION",
+        target: { placementId: "plc_cmp1_portal" },
+        parameters: { animation: "float", durationMs: 1400 },
       },
     ],
     version: 1,

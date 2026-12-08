@@ -48,6 +48,15 @@ export interface Asset3DMaterial {
   opacity?: number; // 0..1
 }
 
+/**
+ * WS-14: the material fields a placement may override for itself. Opacity is left out on
+ * purpose (a per-placement transparent material changes sort order and highlight rings).
+ * The override never changes the asset: other placements and other scenes keep the default.
+ */
+export const MATERIAL_OVERRIDE_KEYS = ["color", "emissive", "emissiveIntensity", "metalness", "roughness"] as const;
+export type MaterialOverrideKey = (typeof MATERIAL_OVERRIDE_KEYS)[number];
+export type PlacementMaterialOverride = Partial<Pick<Asset3DMaterial, MaterialOverrideKey>>;
+
 export type Asset3DSource =
   | { kind: "procedural"; generator: ProceduralGenerator; params?: Record<string, number> }
   /**
@@ -123,11 +132,17 @@ export interface Placement3D {
   /** Idle motion while the scene is visible (suppressed under reduced motion). */
   idle?: { animation: AnimationKind; speed: number };
   interactionIds: string[];
+  /** WS-14 (optional, additive): look of THIS placement only; absent = the asset's material. */
+  materialOverride?: PlacementMaterialOverride;
 }
 
 // ── Scene ──────────────────────────────────────────────────────
 
-export const SCENE_TYPES = ["embedded", "immersive"] as const;
+/**
+ * embedded = profile object, immersive = artist space (WS-12);
+ * release / campaign = the 3D section of one release or campaign page (WS-14, additive).
+ */
+export const SCENE_TYPES = ["embedded", "immersive", "release", "campaign"] as const;
 export type SceneType = (typeof SCENE_TYPES)[number];
 
 export interface Scene3DCamera {
@@ -150,11 +165,16 @@ export interface Scene3DLight {
   intensity: number;
 }
 
+/** The release or campaign a "release" / "campaign" scene belongs to (required for those types only). */
+export type SceneSubject = { kind: "release"; releaseId: string } | { kind: "campaign"; campaignId: string };
+
 export interface Scene3D {
   schemaVersion: typeof SPATIAL_SCHEMA_VERSION;
   sceneId: string;
   artistId: string;
   sceneType: SceneType;
+  /** WS-14: present exactly when sceneType is "release" or "campaign". */
+  subject?: SceneSubject;
   name: string;
   environment: {
     background: ColorRef;

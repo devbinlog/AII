@@ -8,9 +8,11 @@ export async function loadResolvedScene(
   artist: Artist,
   releases: Release[],
   campaigns: Campaign[],
-  sceneType: SceneType
+  sceneType: SceneType,
+  /** Release or campaign id for "release" / "campaign" scenes. */
+  subjectId?: string
 ): Promise<ResolveResult | null> {
-  const published = await getSpatialRepository().getPublishedScene(artist.id, sceneType);
+  const published = await getSpatialRepository().getPublishedScene(artist.id, sceneType, subjectId);
   if (!published) return null;
   const result = resolveScene(published.scene, published.assets, toSpatialContent(artist, releases, campaigns));
   if (!result.ok) console.warn(`[spatial] scene for ${artist.slug} (${sceneType}) rejected`, result.issues);

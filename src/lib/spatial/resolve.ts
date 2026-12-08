@@ -19,7 +19,9 @@ import type {
   ColorRef,
   ContentRef,
   HexColor,
+  MaterialOverrideKey,
   Placement3D,
+  PlacementMaterialOverride,
   ProceduralGenerator,
   Scene3D,
   Scene3DCamera,
@@ -89,7 +91,10 @@ export interface ResolvedPlacement {
   assetVersion: number;
   assetName: string;
   source: ResolvedSource;
+  /** Effective material: the asset's default with this placement's override applied. */
   material: ResolvedMaterial;
+  /** Which fields this placement overrides (empty = asset default). */
+  materialOverride: MaterialOverrideKey[];
   radius: number;
   position: Vec3;
   rotation: Vec3;
@@ -139,6 +144,17 @@ export function resolveMaterial(m: Asset3D["material"], palette: BrandPalette): 
     roughness: m.roughness ?? 0.6,
     opacity: m.opacity ?? 1,
   };
+}
+
+/**
+ * Asset default + placement override → the material this placement is drawn with.
+ * Pure: neither input is changed, so the asset (and every other placement) keeps its look.
+ */
+export function effectiveMaterial(asset: Asset3D["material"], override: PlacementMaterialOverride | undefined): Asset3D["material"] {
+  if (!override) return { ...asset };
+  const out: Asset3D["material"] = { ...asset };
+  for (const [k, v] of Object.entries(override) as [MaterialOverrideKey, never][]) if (v !== undefined) out[k] = v;
+  return out;
 }
 
 /** Asset source → renderable source; untrusted glTF keys map to the procedural fallback (null issue = fine). */
@@ -212,6 +228,12 @@ export function resolveScene(input: unknown, assets: readonly Asset3D[], data: S
   if (!checked.ok) return checked;
   const scene: Scene3D = checked.value;
   if (scene.artistId !== data.artist.id) return { ok: false, issues: [{ path: "artistId", message: "scene belongs to another artist" }] };
+  // A release/campaign scene is only shown while its subject is public content of this artist.
+  const subject = scene.subject;
+  if (subject?.kind === "release" && !data.releases.some((r) => r.id === subject.releaseId))
+    return { ok: false, issues: [{ path: "subject", message: "the release is not public" }] };
+  if (subject?.kind === "campaign" && !data.campaigns.some((c) => c.id === subject.campaignId))
+    return { ok: false, issues: [{ path: "subject", message: "the campaign is not public" }] };
 
   const issues: ValidationIssue[] = [];
   const palette = data.artist.palette;
@@ -281,7 +303,8 @@ export function resolveScene(input: unknown, assets: readonly Asset3D[], data: S
       assetVersion: asset.version,
       assetName: asset.name,
       source,
-      material: resolveMaterial(asset.material, palette),
+      material: resolveMaterial(effectiveMaterial(asset.material, p.materialOverride), palette),
+      materialOverride: p.materialOverride ? (Object.keys(p.materialOverride) as MaterialOverrideKey[]).filter((k) => p.materialOverride![k] !== undefined) : [],
       radius: asset.bounds.radius * p.scale,
       position: vec(p.position),
       rotation: vec(p.rotation),

@@ -30,6 +30,17 @@ const material = z.strictObject({
   opacity: z.number().min(0).max(1).optional(),
 });
 
+/** WS-14 placement override: a strict subset of the material (no opacity), at least one field. */
+export const materialOverrideSchema = z
+  .strictObject({
+    color: colorRef.optional(),
+    emissive: colorRef.optional(),
+    emissiveIntensity: z.number().min(0).max(4).optional(),
+    metalness: z.number().min(0).max(1).optional(),
+    roughness: z.number().min(0).max(1).optional(),
+  })
+  .refine((o) => Object.values(o).some((v) => v !== undefined), "an override needs at least one field");
+
 const generator = z.enum(PROCEDURAL_GENERATORS);
 
 export const asset3DSchema = z.strictObject({
@@ -86,6 +97,7 @@ export const placement3DSchema = z.strictObject({
   content: contentRef.optional(),
   idle: z.strictObject({ animation: z.enum(ANIMATIONS), speed: z.number().min(0).max(4) }).optional(),
   interactionIds: z.array(id).max(8),
+  materialOverride: materialOverrideSchema.optional(),
 });
 
 const light = z.strictObject({
@@ -103,6 +115,12 @@ export const scene3DSchema = z.strictObject({
   sceneId: id,
   artistId: id,
   sceneType: z.enum(SCENE_TYPES),
+  subject: z
+    .discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("release"), releaseId: id }),
+      z.strictObject({ kind: z.literal("campaign"), campaignId: id }),
+    ])
+    .optional(),
   name: z.string().min(1).max(80),
   environment: z.strictObject({
     background: colorRef,
@@ -182,6 +200,11 @@ export function validateScene(input: unknown, assets: readonly Asset3D[]): Valid
     if ("target" in x && "placementId" in x.target && !placementIds.has(x.target.placementId))
       issues.push({ path: `interactions.${i}.target.placementId`, message: `unknown placement "${x.target.placementId}"` });
   });
+
+  // A release/campaign scene names exactly one subject of its own kind; other scenes name none.
+  const needs = scene.sceneType === "release" || scene.sceneType === "campaign" ? scene.sceneType : null;
+  if (needs && scene.subject?.kind !== needs) issues.push({ path: "subject", message: `a ${needs} scene needs a ${needs} subject` });
+  if (!needs && scene.subject) issues.push({ path: "subject", message: `a ${scene.sceneType} scene has no subject` });
 
   const c = scene.camera;
   if (c.minDistance >= c.maxDistance) issues.push({ path: "camera.minDistance", message: "minDistance must be below maxDistance" });

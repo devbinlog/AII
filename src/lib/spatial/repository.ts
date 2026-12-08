@@ -15,8 +15,15 @@ export interface PublishedSpatialScene {
 }
 
 export interface SpatialRepository {
-  getPublishedScene(artistId: string, sceneType: SceneType): Promise<PublishedSpatialScene | null>;
+  /**
+   * The published scene of one artist and scene type. "release" / "campaign" scenes also
+   * need the subject id (a release or campaign of that artist); without it they are null.
+   */
+  getPublishedScene(artistId: string, sceneType: SceneType, subjectId?: string): Promise<PublishedSpatialScene | null>;
 }
+
+const subjectIdOf = (s: Scene3D): string | null =>
+  s.subject ? (s.subject.kind === "release" ? s.subject.releaseId : s.subject.campaignId) : null;
 
 function deepFreeze<T>(value: T): T {
   if (value && typeof value === "object" && !Object.isFrozen(value)) {
@@ -28,8 +35,12 @@ function deepFreeze<T>(value: T): T {
 
 export function createFixtureSpatialRepository(scenes: readonly Scene3D[], assets: readonly Asset3D[]): SpatialRepository {
   return {
-    async getPublishedScene(artistId, sceneType) {
-      const scene = scenes.find((s) => s.artistId === artistId && s.sceneType === sceneType);
+    async getPublishedScene(artistId, sceneType, subjectId) {
+      const needsSubject = sceneType === "release" || sceneType === "campaign";
+      if (needsSubject && !subjectId) return null;
+      const scene = scenes.find(
+        (s) => s.artistId === artistId && s.sceneType === sceneType && (!needsSubject || subjectIdOf(s) === subjectId)
+      );
       if (!scene) return null;
       const used = new Set(scene.placements.map((p) => p.assetId));
       return deepFreeze(

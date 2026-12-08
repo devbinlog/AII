@@ -7,6 +7,7 @@
  */
 
 import type { RepositoryRegistry } from "./adapters/interfaces";
+import type { withRequestNamespace as WithRequestNamespace } from "./mock/namespace";
 
 let _registry: RepositoryRegistry | null = null;
 
@@ -28,9 +29,13 @@ export function getRepository(): RepositoryRegistry {
     const { mockRegistry } = require("./mock/adapters") as {
       mockRegistry: RepositoryRegistry;
     };
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- same lazy load as above
+    const { withRequestNamespace } = require("./mock/namespace") as { withRequestNamespace: typeof WithRequestNamespace };
     // Not cached: require() returns the current module, so hot reloads that add
     // repository methods take effect without restarting the dev server.
-    return mockRegistry;
+    // E2E test servers (AII_E2E_MOCK_NAMESPACES=1) route each call to the request's
+    // namespace; otherwise the registry is returned unchanged.
+    return withRequestNamespace(mockRegistry);
   }
 
   throw new Error(

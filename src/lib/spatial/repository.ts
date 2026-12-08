@@ -7,6 +7,7 @@
 
 import { SPATIAL_ASSET_FIXTURES, SPATIAL_PUBLISHED_SCENES } from "./fixtures";
 import type { Asset3D, Scene3D, SceneType } from "./types";
+import { namespacedSlot, withRequestNamespace } from "../mock/namespace";
 
 export interface PublishedSpatialScene {
   scene: Scene3D;
@@ -130,14 +131,23 @@ export function createMemoryDraftStore(map: Map<string, SpatialDraft>, library: 
 const globalForDrafts = globalThis as typeof globalThis & { __aiiSpatialDrafts?: Map<string, SpatialDraft> };
 const draftMap = (globalForDrafts.__aiiSpatialDrafts ??= new Map<string, SpatialDraft>());
 
-/** Dev/E2E reset (called by /api/dev/reset-mock). */
+/** Dev/E2E reset (called by /api/dev/reset-mock): the current namespace's drafts, else the shared ones. */
 export function resetSpatialDrafts(): void {
-  draftMap.clear();
+  namespacedSlot("spatialDrafts", () => new Map<string, SpatialDraft>(), draftMap).clear();
 }
 
 /** MOCK_ONLY → in-memory drafts. Other data modes → null: no persistent adapter exists yet. */
 export function getSpatialDraftStore(): SpatialDraftStore | null {
-  return (process.env["NEXT_PUBLIC_DATA_MODE"] ?? "MOCK_ONLY") === "MOCK_ONLY" ? createMemoryDraftStore(draftMap, SPATIAL_ASSET_FIXTURES) : null;
+  if ((process.env["NEXT_PUBLIC_DATA_MODE"] ?? "MOCK_ONLY") !== "MOCK_ONLY") return null;
+  // E2E namespaces (WS-16): each namespace has its own draft map; otherwise the shared one.
+  const inNamespace = (): SpatialDraftStore =>
+    createMemoryDraftStore(namespacedSlot("spatialDrafts", () => new Map<string, SpatialDraft>(), draftMap), SPATIAL_ASSET_FIXTURES);
+  const store: SpatialDraftStore = {
+    getDraft: (...a) => inNamespace().getDraft(...a),
+    saveDraft: (...a) => inNamespace().saveDraft(...a),
+    listAssets: (...a) => inNamespace().listAssets(...a),
+  };
+  return withRequestNamespace(store);
 }
 
 const fixtureRepository = createFixtureSpatialRepository(SPATIAL_PUBLISHED_SCENES, SPATIAL_ASSET_FIXTURES);

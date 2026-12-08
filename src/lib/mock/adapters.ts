@@ -66,6 +66,7 @@ import type {
   StageLayoutRepository,
 } from "../adapters/interfaces";
 import { isListedArtwork } from "@/lib/auth/artwork-access";
+import { namespacedSlot } from "./namespace";
 import { STAGE_SCHEMA_VERSION, type StageLayout, type StageLayoutVersion, type StagePublication } from "@/lib/stage/types";
 import {
   MOCK_ARTISTS,
@@ -151,7 +152,26 @@ type MockStore = ReturnType<typeof createStore>;
 // /api/auth/signin is not visible to /me/artworks. Keep one store per process.
 const globalForMock = globalThis as typeof globalThis & { __aiiMockStore?: MockStore };
 // Keep existing data across hot reloads, but add stores introduced since the process started.
-const store: MockStore = (globalForMock.__aiiMockStore = { ...createStore(), ...globalForMock.__aiiMockStore });
+const sharedStore: MockStore = (globalForMock.__aiiMockStore = { ...createStore(), ...globalForMock.__aiiMockStore });
+
+/**
+ * The store of the running call: the request's E2E namespace (src/lib/mock/namespace.ts,
+ * a fresh copy of the fixtures) or, as before, the shared store. Every adapter below reads
+ * `store`, so namespaces need no change to any repository method.
+ */
+const activeStore = (): MockStore => namespacedSlot("mock", createStore, sharedStore);
+const store = new Proxy({} as MockStore, {
+  get: (_t, key) => activeStore()[key as keyof MockStore],
+  set: (_t, key, value) => {
+    (activeStore() as Record<string | symbol, unknown>)[key] = value;
+    return true;
+  },
+  ownKeys: () => Reflect.ownKeys(activeStore()),
+  getOwnPropertyDescriptor: (_t, key) => {
+    const d = Reflect.getOwnPropertyDescriptor(activeStore(), key);
+    return d ? { ...d, configurable: true } : undefined;
+  },
+});
 
 /**
  * Test fixture reset (dev/E2E only): restore every collection to the fixtures so

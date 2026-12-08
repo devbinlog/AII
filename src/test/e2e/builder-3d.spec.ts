@@ -27,7 +27,7 @@ interface EditorState {
   cameraStart: { position: number[]; target: number[] };
   scene: { background: string; ambient: number; lights: number; floor: string };
   screen: Record<string, [number, number]>;
-  placements: { id: string; label: string; p: number[]; r: number[]; s: number; v: boolean; n: number }[];
+  placements: { id: string; label: string; p: number[]; r: number[]; s: number; v: boolean; n: number; a?: string; o?: Record<string, unknown> | null }[];
 }
 
 const state = (page: Page): Promise<EditorState> =>
@@ -548,6 +548,102 @@ test.describe("3D builder (serial)", () => {
     await expect(page.getByTestId("builder-preview").getByTestId("spatial-fallback")).toBeVisible();
     await expect(page.getByTestId("builder-preview").getByTestId("space-objects")).toContainText("Box");
     await ctx.close();
+  });
+
+  // ── WS-14: per-placement material override in the builder (appended; runs last in this block) ──
+  test("WS-14 override: a duplicate of the identity gets its own colour — drawn, undoable, saved, previewed, never public", async ({ page, browser, baseURL }) => {
+    await openBuilder(page);
+    await waitForEditorRender(page);
+    await page.getByRole("option", { name: /^Identity Sculpture/ }).click();
+    const original = (await state(page)).selected;
+    await page.getByRole("listbox", { name: "Objects in the scene" }).focus();
+    await page.keyboard.press("Control+d");
+    await expect.poll(async () => (await state(page)).selected).not.toBe(original);
+    const copy = (await state(page)).selected;
+    expect((await placement(page, copy))!.a).toBe((await placement(page, original))!.a); // same asset, no copy of it
+
+    const section = page.getByTestId("override-section");
+    await section.getByTestId("override-toggle").check();
+    await expect.poll(async () => (await placement(page, copy))?.o).toEqual({ color: "brand:primary" });
+    await section.getByLabel("Own colour: custom colour").fill("#00ff88");
+    await expect.poll(async () => (await placement(page, copy))?.o).toEqual({ color: "#00ff88" });
+    await section.getByLabel("Own glow colour: custom colour").fill("#00ff88");
+    await expect.poll(async () => (await placement(page, copy))?.o).toEqual({ color: "#00ff88", emissive: "#00ff88" });
+    // REAL RENDER in the editor viewport: green where the copy is drawn, red where the original is.
+    const sample = async (id: string) => {
+      const [x, y] = (await state(page)).screen[id]!;
+      return page.getByTestId("editor-viewport").locator("canvas").evaluate(
+        (c: HTMLCanvasElement, at: { x: number; y: number }) => {
+          const k = c.width / c.getBoundingClientRect().width;
+          const off = document.createElement("canvas");
+          off.width = 24;
+          off.height = 24;
+          const ctx = off.getContext("2d")!;
+          ctx.drawImage(c, at.x * k - 24, at.y * k - 24, 48, 48, 0, 0, 24, 24);
+          const d = ctx.getImageData(0, 0, 24, 24).data;
+          let green = 0, red = 0;
+          for (let i = 0; i < d.length; i += 4) {
+            if (d[i + 1]! > 120 && d[i + 1]! > d[i]! * 1.5) green++;
+            if (d[i]! > 120 && d[i]! > d[i + 1]! * 1.8) red++;
+          }
+          return { green, red };
+        },
+        { x, y }
+      );
+    };
+    await page.getByTestId("editor-viewport").scrollIntoViewIfNeeded();
+    await expect.poll(async () => (await sample(copy)).green, { timeout: 10000 }).toBeGreaterThan(20);
+    const o = await sample(original);
+    expect(o.red).toBeGreaterThan(o.green);
+
+    await section.getByTestId("override-metal").fill("0.9");
+    await section.getByTestId("override-metal").press("Enter");
+    await expect.poll(async () => (await placement(page, copy))?.o).toEqual({ color: "#00ff88", emissive: "#00ff88", metalness: 0.9 });
+    expect((await placement(page, original))?.o ?? null, "the original placement keeps the asset default").toBeNull();
+
+    // Undo / redo walk the override steps.
+    const undo = page.getByRole("button", { name: "Undo" });
+    await undo.click();
+    await expect.poll(async () => (await placement(page, copy))?.o).toEqual({ color: "#00ff88", emissive: "#00ff88" });
+    await undo.click();
+    await expect.poll(async () => (await placement(page, copy))?.o).toEqual({ color: "#00ff88" });
+    await undo.click();
+    await undo.click();
+    await expect.poll(async () => (await placement(page, copy))?.o ?? null).toBeNull();
+    const redo = page.getByRole("button", { name: "Redo" });
+    for (let i = 0; i < 4; i++) await redo.click();
+    await expect.poll(async () => (await placement(page, copy))?.o).toEqual({ color: "#00ff88", emissive: "#00ff88", metalness: 0.9 });
+
+    // Save → reload restores it.
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await expect(page.getByRole("status")).toContainText("Draft saved");
+    await page.reload();
+    await waitForEditorRender(page);
+    expect((await placement(page, copy))?.o).toEqual({ color: "#00ff88", emissive: "#00ff88", metalness: 0.9 });
+    expect((await placement(page, original))?.o ?? null).toBeNull();
+
+    // Preview through the WS-12 resolver: only the copy is green.
+    await page.getByRole("button", { name: "Preview" }).click();
+    const preview = page.getByTestId("builder-preview");
+    await expect(preview.getByTestId("spatial-viewport").locator("canvas")).toBeVisible({ timeout: 30000 });
+    const mats = async () => JSON.parse((await preview.getByTestId("spatial-state").getAttribute("data-materials")) ?? "{}") as Record<string, { color: string }>;
+    await expect.poll(async () => (await mats())[copy]?.color).toBe("#00ff88");
+    expect((await mats())[original]?.color).toBe("#e8192c");
+    await page.getByRole("button", { name: "Back to editing" }).click();
+
+    // The saved draft never reaches fans: the public space has neither the copy nor the colour.
+    const fan = await browser.newContext({ baseURL: baseURL! });
+    const fp = await fan.newPage();
+    await fp.goto(PUBLIC_SPACE);
+    const pub = JSON.parse((await fp.getByTestId("spatial-state").getAttribute("data-materials")) ?? "{}") as Record<string, { color: string }>;
+    expect(pub[copy]).toBeUndefined();
+    expect(pub["plc_space_identity"]?.color).toBe("#e8192c");
+    await fan.close();
+
+    // Reset to asset default removes the override field again.
+    await page.getByRole("option", { name: /Identity Sculpture copy/ }).click();
+    await page.getByTestId("override-section").getByRole("button", { name: "Reset to asset default" }).click();
+    await expect.poll(async () => (await placement(page, copy))?.o ?? null).toBeNull();
   });
 });
 

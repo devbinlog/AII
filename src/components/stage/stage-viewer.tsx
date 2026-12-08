@@ -1,7 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Component, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
+import { CanvasBoundary, webglAvailable } from "@/components/three/webgl-support";
 import { ROLE_STYLES, performerRole, type CameraView, type StageItem, type StageItemKind, type Vec3 } from "@/lib/stage";
 
 // Same renderer as the Studio editor, mounted in read-only "view" mode.
@@ -30,26 +31,6 @@ const KIND_INFO: Record<StageItemKind, string> = {
   amplifier: "Amplifier (backline)",
   drums: "Drum kit (backline)",
 };
-
-/** Catches WebGL context/render failures so the page shows a fallback instead of crashing. */
-class CanvasBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  override render() {
-    return this.state.failed ? this.props.fallback : this.props.children;
-  }
-}
-
-function webglAvailable(): boolean {
-  try {
-    const c = document.createElement("canvas");
-    return !!(c.getContext("webgl2") || c.getContext("webgl"));
-  } catch {
-    return false;
-  }
-}
 
 export function StageViewer({ items, artistName }: { items: StageItem[]; artistName: string }) {
   const [view, setView] = useState<{ name: CameraView; nonce: number }>({ name: "perspective", nonce: 0 });

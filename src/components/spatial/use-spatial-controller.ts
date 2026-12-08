@@ -37,7 +37,10 @@ export interface SpatialController {
   onKeyDown: (e: KeyboardEvent<HTMLElement>) => void;
 }
 
-export function useSpatialController(scene: ResolvedScene, opts: { focusOnSelect?: boolean } = {}): SpatialController {
+export function useSpatialController(
+  scene: ResolvedScene,
+  opts: { focusOnSelect?: boolean; /** Overrides OPEN_* navigation (Studio preview); default router.push. */ navigate?: (href: string) => void } = {}
+): SpatialController {
   const router = useRouter();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHovered] = useState<string | null>(null);
@@ -69,12 +72,12 @@ export function useSpatialController(scene: ResolvedScene, opts: { focusOnSelect
             break;
           case "OPEN_RELEASE":
           case "OPEN_CAMPAIGN":
-            if (isInternalHref(a.href)) router.push(a.href);
+            if (isInternalHref(a.href)) (opts.navigate ?? router.push)(a.href);
             break;
         }
       }
     },
-    [router, opts.focusOnSelect]
+    [router, opts.focusOnSelect, opts.navigate]
   );
 
   const select = useCallback(

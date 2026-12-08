@@ -9,7 +9,7 @@ export const STUDIO_NAV_GROUPS = [
   { label: "Overview", items: [{ href: "/studio", label: "Dashboard" }, { href: "/studio/analytics", label: "Analytics" }] },
   { label: "Identity", items: [{ href: "/studio/identity", label: "Identity" }, { href: "/studio/media", label: "Media" }] },
   { label: "Music", items: [{ href: "/studio/releases", label: "Releases" }, { href: "/studio/scenes", label: "Scenes" }, { href: "/studio/experiences", label: "Experiences" }] },
-  { label: "Fans & live", items: [{ href: "/studio/campaigns", label: "Campaigns" }, { href: "/studio/stage", label: "Stage 3D" }] },
+  { label: "Fans & live", items: [{ href: "/studio/campaigns", label: "Campaigns" }, { href: "/studio/stage", label: "Stage 3D" }, { href: "/studio/space", label: "Space 3D" }] },
 ] as const;
 
 export const STUDIO_NAV: ReadonlyArray<{ href: string; label: string }> = STUDIO_NAV_GROUPS.flatMap((g): ReadonlyArray<{ href: string; label: string }> => g.items);

@@ -13,8 +13,17 @@ const btn =
 
 const KIND_DOT: Record<ResolvedPlacement["kind"], string> = { artist: "#e8192c", release: "#f5f5f0", campaign: "#38d9f2", object: "#a7a5a0" };
 
-export function Immersive3DSpace({ scene, artistName }: { scene: ResolvedScene; artistName: string }) {
-  const c = useSpatialController(scene);
+export function Immersive3DSpace({
+  scene,
+  artistName,
+  onNavigate,
+}: {
+  scene: ResolvedScene;
+  artistName: string;
+  /** Studio preview: intercept OPEN_RELEASE / OPEN_CAMPAIGN instead of navigating. */
+  onNavigate?: (href: string) => void;
+}) {
+  const c = useSpatialController(scene, onNavigate ? { navigate: onNavigate } : {});
   const objects = scene.placements.filter((p) => p.selectable);
   const helpId = "space-help";
   const info = c.info;

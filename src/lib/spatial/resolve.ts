@@ -122,7 +122,44 @@ export type ResolveResult = { ok: true; scene: ResolvedScene } | { ok: false; is
 
 const vec = (v: Vec3): Vec3 => [v[0], v[1], v[2]];
 
-function color(ref: ColorRef, palette: SpatialContent["artist"]["palette"]): HexColor {
+export type BrandPalette = SpatialContent["artist"]["palette"];
+
+/** Brand colour reference → hex (exported for the Studio builder, which renders unresolved drafts). */
+export function resolveColor(ref: ColorRef, palette: BrandPalette): HexColor {
+  return color(ref, palette);
+}
+
+/** Asset material with defaults and brand colours applied — identical for viewer and builder. */
+export function resolveMaterial(m: Asset3D["material"], palette: BrandPalette): ResolvedMaterial {
+  return {
+    color: color(m.color, palette),
+    emissive: color(m.emissive ?? "#000000", palette),
+    emissiveIntensity: m.emissiveIntensity ?? 0,
+    metalness: m.metalness ?? 0.2,
+    roughness: m.roughness ?? 0.6,
+    opacity: m.opacity ?? 1,
+  };
+}
+
+/** Asset source → renderable source; untrusted glTF keys map to the procedural fallback (null issue = fine). */
+export function resolveSource(asset: Asset3D): { source: ResolvedSource; issue: string | null } {
+  if (asset.source.kind === "gltf") {
+    const trusted = lookupTrustedGltf(asset.source.assetKey);
+    if (trusted) {
+      return {
+        source: { kind: "gltf", assetKey: asset.source.assetKey, path: trusted.path, sha256: trusted.sha256, limits: { ...trusted.limits }, fallback: asset.source.fallback },
+        issue: null,
+      };
+    }
+    return {
+      source: { kind: "procedural", generator: asset.source.fallback, params: {} },
+      issue: `glTF key "${asset.source.assetKey}" is not in the trusted registry; using fallback`,
+    };
+  }
+  return { source: { kind: "procedural", generator: asset.source.generator, params: { ...(asset.source.params ?? {}) } }, issue: null };
+}
+
+function color(ref: ColorRef, palette: BrandPalette): HexColor {
   switch (ref) {
     case "brand:primary":
       return palette.primary;
@@ -200,18 +237,8 @@ export function resolveScene(input: unknown, assets: readonly Asset3D[], data: S
     if (!d) continue;
     const asset = assetById.get(p.assetId)!;
 
-    let source: ResolvedSource;
-    if (asset.source.kind === "gltf") {
-      const trusted = lookupTrustedGltf(asset.source.assetKey);
-      if (trusted) {
-        source = { kind: "gltf", assetKey: asset.source.assetKey, path: trusted.path, sha256: trusted.sha256, limits: { ...trusted.limits }, fallback: asset.source.fallback };
-      } else {
-        issues.push({ path: `assets.${asset.assetId}.source`, message: `glTF key "${asset.source.assetKey}" is not in the trusted registry; using fallback` });
-        source = { kind: "procedural", generator: asset.source.fallback, params: {} };
-      }
-    } else {
-      source = { kind: "procedural", generator: asset.source.generator, params: { ...(asset.source.params ?? {}) } };
-    }
+    const { source, issue } = resolveSource(asset);
+    if (issue) issues.push({ path: `assets.${asset.assetId}.source`, message: issue });
 
     const onSelect: ResolvedAction[] = [];
     const onActivate: ResolvedAction[] = [];
@@ -254,14 +281,7 @@ export function resolveScene(input: unknown, assets: readonly Asset3D[], data: S
       assetVersion: asset.version,
       assetName: asset.name,
       source,
-      material: {
-        color: color(asset.material.color, palette),
-        emissive: color(asset.material.emissive ?? "#000000", palette),
-        emissiveIntensity: asset.material.emissiveIntensity ?? 0,
-        metalness: asset.material.metalness ?? 0.2,
-        roughness: asset.material.roughness ?? 0.6,
-        opacity: asset.material.opacity ?? 1,
-      },
+      material: resolveMaterial(asset.material, palette),
       radius: asset.bounds.radius * p.scale,
       position: vec(p.position),
       rotation: vec(p.rotation),

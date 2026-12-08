@@ -12,12 +12,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, addAfterEffect, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { OrbitControls, PerformanceMonitor } from "@react-three/drei";
-import { BackSide, type Group, Vector3 } from "three";
+import { type Group, Vector3 } from "three";
 import { clampPanTarget, dolly, fitToAspect, focusPose, initialPose, orbit, roundVec, type CameraPose } from "@/lib/spatial/camera";
 import type { ResolvedPlacement, ResolvedScene } from "@/lib/spatial/resolve";
 import type { AnimationKind, Vec3 } from "@/lib/spatial/types";
 import { GltfObject, ProceduralObject, type GltfStatus } from "./spatial-objects";
 import { spatialSession } from "./spatial-session";
+import { SceneBackdrop } from "./spatial-scene-parts";
 
 export type CameraCommand =
   | { kind: "reset"; nonce: number }
@@ -63,44 +64,6 @@ interface ControlsLike {
 const REF_ASPECT = 1.35;
 
 const sceneKey = (s: ResolvedScene) => `${s.sceneId}@${s.version}`;
-
-function GalleryFloor() {
-  return (
-    <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
-        <circleGeometry args={[14, 64]} />
-        <meshStandardMaterial color="#0d0f14" roughness={0.95} />
-      </mesh>
-      {[3, 6, 9].map((r) => (
-        <mesh key={r} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 0]}>
-          <ringGeometry args={[r, r + 0.02, 96]} />
-          <meshBasicMaterial color="#1f2533" />
-        </mesh>
-      ))}
-      <mesh position={[0, 4, 0]}>
-        <cylinderGeometry args={[13, 13, 8, 64, 1, true]} />
-        <meshStandardMaterial color="#0a0c11" side={BackSide} roughness={1} />
-      </mesh>
-    </group>
-  );
-}
-
-function Lights({ scene }: { scene: ResolvedScene }) {
-  return (
-    <>
-      <ambientLight intensity={scene.lighting.ambient} />
-      {scene.lighting.lights.map((l, i) =>
-        l.kind === "directional" ? (
-          <directionalLight key={i} position={l.position} color={l.color} intensity={l.intensity} />
-        ) : l.kind === "point" ? (
-          <pointLight key={i} position={l.position} color={l.color} intensity={l.intensity} distance={30} decay={2} />
-        ) : (
-          <spotLight key={i} position={l.position} color={l.color} intensity={l.intensity} angle={0.55} penumbra={0.7} distance={30} decay={2} />
-        )
-      )}
-    </>
-  );
-}
 
 function SpatialObject({
   placement,
@@ -424,10 +387,7 @@ export function SpatialCanvas(props: SpatialCanvasProps) {
       data-testid="spatial-canvas"
     >
       <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(maxDpr)} />
-      <color attach="background" args={[scene.environment.background]} />
-      {scene.environment.fog && <fog attach="fog" args={[scene.environment.background, scene.environment.fog.near, scene.environment.fog.far]} />}
-      <Lights scene={scene} />
-      {scene.environment.floor === "gallery" && <GalleryFloor />}
+      <SceneBackdrop environment={scene.environment} lighting={scene.lighting} />
       {scene.placements.map((p) => (
         <SpatialObject
           key={p.placementId}

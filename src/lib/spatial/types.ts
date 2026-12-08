@@ -22,7 +22,18 @@ export type HexColor = string;
 // ── Asset ──────────────────────────────────────────────────────
 
 /** Built-in procedural generators. The renderer maps each to a component; nothing else is executable. */
-export const PROCEDURAL_GENERATORS = ["identity-sculpture", "release-disc", "campaign-portal", "pedestal", "crystal"] as const;
+export const PROCEDURAL_GENERATORS = [
+  "identity-sculpture",
+  "release-disc",
+  "campaign-portal",
+  "pedestal",
+  "crystal",
+  // WS-13 builder primitives (additive: existing data stays valid, the viewer renders them too).
+  "sphere",
+  "box",
+  "torus",
+  "cylinder",
+] as const;
 export type ProceduralGenerator = (typeof PROCEDURAL_GENERATORS)[number];
 
 /** A colour is either literal or a reference to the owning artist's brand palette. */

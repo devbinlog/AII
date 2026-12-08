@@ -120,12 +120,53 @@ function Crystal({ material, boost }: GenProps) {
   );
 }
 
+// Builder primitives: unit-sized (bounding radius ≈ 0.5), centred on the origin.
+function Sphere({ material, boost }: GenProps) {
+  return (
+    <mesh>
+      <sphereGeometry args={[0.5, 48, 32]} />
+      <BrandMaterial m={material} boost={boost} />
+    </mesh>
+  );
+}
+
+function Box({ material, boost }: GenProps) {
+  return (
+    <mesh>
+      <boxGeometry args={[0.7, 0.7, 0.7]} />
+      <BrandMaterial m={material} boost={boost} />
+    </mesh>
+  );
+}
+
+function Torus({ material, boost }: GenProps) {
+  return (
+    <mesh>
+      <torusGeometry args={[0.38, 0.12, 24, 72]} />
+      <BrandMaterial m={material} boost={boost} />
+    </mesh>
+  );
+}
+
+function Cylinder({ material, boost }: GenProps) {
+  return (
+    <mesh>
+      <cylinderGeometry args={[0.32, 0.32, 0.8, 48]} />
+      <BrandMaterial m={material} boost={boost} />
+    </mesh>
+  );
+}
+
 const GENERATORS: Record<ProceduralGenerator, (p: GenProps) => React.ReactElement> = {
   "identity-sculpture": IdentitySculpture,
   "release-disc": ReleaseDisc,
   "campaign-portal": CampaignPortal,
   pedestal: Pedestal,
   crystal: Crystal,
+  sphere: Sphere,
+  box: Box,
+  torus: Torus,
+  cylinder: Cylinder,
 };
 
 export function ProceduralObject({ generator, ...rest }: GenProps & { generator: ProceduralGenerator }) {

@@ -31,6 +31,9 @@ import {
   setMaterialOverride,
   enableMaterialOverride,
   clearMaterialOverride,
+  setPlacementAudio,
+  clearPlacementAudio,
+  setSceneAudio,
   setCameraSettings,
   setContent,
   setEnvironment,
@@ -497,6 +500,7 @@ export function SpatialEditor({ artist, state, canEdit }: SpatialEditorProps) {
                     cameraSettings: (p) => apply(setCameraSettings(doc, p)),
                     view: (v) => setView({ kind: "preset", view: v, nonce: ++nonce.current }),
                     viewScene: () => setView({ kind: "scene", nonce: ++nonce.current }),
+                    sound: (p) => apply(setSceneAudio(doc, p)),
                     saveStartingCamera: () => {
                       const pose = poseRef.current?.();
                       if (pose) apply(setStartingCamera(doc, pose));
@@ -531,6 +535,8 @@ export function SpatialEditor({ artist, state, canEdit }: SpatialEditorProps) {
                             ? enableMaterialOverride(doc, selected.placementId)
                             : setMaterialOverride(doc, selected.placementId, m)
                       ),
+                    audio: (target, patch) => apply(setPlacementAudio(doc, selected.placementId, target, patch)),
+                    clearAudio: () => apply(clearPlacementAudio(doc, selected.placementId)),
                     duplicate,
                     remove,
                     focus: focusSelected,
@@ -590,7 +596,8 @@ export function SpatialEditor({ artist, state, canEdit }: SpatialEditorProps) {
         data-history={`${history.past.length}/${history.future.length}`}
         data-dirty={String(dirty)}
         data-revision={saved.revision ?? ""}
-        data-placements={JSON.stringify(doc.scene.placements.map((p) => ({ id: p.placementId, label: p.label, p: p.position, r: p.rotation, s: p.scale, v: p.visible, n: p.interactionIds.length, a: p.assetId, o: p.materialOverride ?? null })))}
+        data-placements={JSON.stringify(doc.scene.placements.map((p) => ({ id: p.placementId, label: p.label, p: p.position, r: p.rotation, s: p.scale, v: p.visible, n: p.interactionIds.length, a: p.assetId, o: p.materialOverride ?? null, au: p.audio ?? null })))}
+        data-scene-audio={JSON.stringify(doc.scene.audio ?? null)}
         data-camera-start={JSON.stringify({ position: doc.scene.camera.position, target: doc.scene.camera.target })}
         data-scene={JSON.stringify({ background: doc.scene.environment.background, ambient: doc.scene.lighting.ambient, lights: doc.scene.lighting.lights.length, floor: doc.scene.environment.floor })}
       />

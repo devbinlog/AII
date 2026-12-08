@@ -9,6 +9,7 @@ import {
   placementsUsingAsset,
   toDegrees,
   toRadians,
+  type AudioMappingPatch,
   type InteractionDraft,
   type LibraryItem,
   type SpatialDocument,
@@ -16,7 +17,8 @@ import {
 import type { BuilderTargets } from "@/lib/spatial/editor/server";
 import type { BrandPalette } from "@/lib/spatial/resolve";
 import { effectiveMaterial } from "@/lib/spatial/resolve";
-import { ANIMATIONS, INTERACTION_ACTIONS, type Asset3D, type Asset3DMaterial, type PlacementMaterialOverride, type ContentRef, type Interaction3D, type InteractionAction, type Placement3D, type Scene3D, type Scene3DLight } from "@/lib/spatial/types";
+import { AUDIO_SIGNAL_INFO } from "@/lib/audio/signals";
+import { ANIMATIONS, AUDIO_BANDS, AUDIO_SIGNALS, AUDIO_TARGET_LIMITS, INTERACTION_ACTIONS, type AudioBand, type AudioMapping, type AudioSignalId, type PlacementAudioTarget, type Asset3D, type Asset3DMaterial, type PlacementMaterialOverride, type ContentRef, type Interaction3D, type InteractionAction, type Placement3D, type Scene3D, type Scene3DLight } from "@/lib/spatial/types";
 import { btnCls, ColorField, fieldCls, labelCls, NumberField, Vec3Fields } from "./editor-fields";
 
 // ── Hierarchy ───────────────────────────────────────────────────
@@ -97,6 +99,83 @@ export function ObjectHierarchy({
   );
 }
 
+// ── WS-15 sound response fields ─────────────────────────────────
+
+const BAND_LABEL: Record<AudioBand, string> = { BASS: "Bass (20–250 Hz)", MID: "Mid (250–2,000 Hz)", TREBLE: "Treble (2–8 kHz)", RMS: "Loudness (RMS)" };
+
+const RESPONSES: { target: PlacementAudioTarget; name: string; toggle: string; unit: string }[] = [
+  { target: "OBJECT_SCALE", name: "Size", toggle: "Size follows the sound", unit: "× scale" },
+  { target: "MATERIAL_EMISSIVE_INTENSITY", name: "Glow", toggle: "Glow follows the sound", unit: "glow" },
+  { target: "OBJECT_ROTATION_OFFSET", name: "Turn", toggle: "Turn follows the sound", unit: "rad" },
+];
+
+/** Band, sensitivity, smoothing and output range of one mapping (labels are prefixed by `name`). */
+function MappingFields({ name, mapping, disabled, onChange }: { name: string; mapping: AudioMapping; disabled: boolean; onChange: (p: AudioMappingPatch) => void }) {
+  const bandId = useId();
+  const limit = AUDIO_TARGET_LIMITS[mapping.targetProperty].max;
+  return (
+    <div className="flex flex-col gap-1.5 border-l-2 border-[var(--color-border)] pl-2" data-testid={`audio-fields-${mapping.targetProperty}`}>
+      <label htmlFor={bandId} className={labelCls}>
+        {name} sound band
+      </label>
+      <select id={bandId} className={fieldCls} value={mapping.sourceBand} disabled={disabled} onChange={(e) => onChange({ sourceBand: e.target.value as AudioBand })}>
+        {AUDIO_BANDS.map((b) => (
+          <option key={b} value={b}>
+            {BAND_LABEL[b]}
+          </option>
+        ))}
+      </select>
+      <div className="grid grid-cols-2 gap-1.5">
+        <NumberField label={`${name} sensitivity`} value={mapping.sensitivity} step={0.1} min={0} max={4} disabled={disabled} onCommit={(n) => onChange({ sensitivity: n })} />
+        <NumberField label={`${name} smoothing`} value={mapping.smoothing} step={0.05} min={0} max={0.95} disabled={disabled} onCommit={(n) => onChange({ smoothing: n })} />
+        <NumberField label={`${name} at rest`} value={mapping.minValue} step={0.05} min={0} max={limit} disabled={disabled} onCommit={(n) => onChange({ minValue: n })} />
+        <NumberField label={`${name} at peak`} value={mapping.maxValue} step={0.05} min={0} max={limit} disabled={disabled} onCommit={(n) => onChange({ maxValue: n })} />
+      </div>
+    </div>
+  );
+}
+
+/** Per-placement sound response: settings only — live levels never enter the document. */
+function SoundResponseSection({
+  placement,
+  sceneHasSound,
+  disabled,
+  onChange,
+  onClear,
+}: {
+  placement: Placement3D;
+  sceneHasSound: boolean;
+  disabled: boolean;
+  onChange: (target: PlacementAudioTarget, patch: AudioMappingPatch | null) => void;
+  onClear: () => void;
+}) {
+  return (
+    <section aria-label="Responds to sound" className="flex flex-col gap-3 border-t border-[var(--color-border)] pt-3" data-testid="audio-section">
+      <p className="text-xs text-[var(--color-fg-muted)]">
+        Sound moves only this object, and only while a fan plays the scene&apos;s sound.
+        {!sceneHasSound && " This scene has no sound yet: choose a test signal under Scene → Sound to hear it in Preview."}
+      </p>
+      {RESPONSES.map((r) => {
+        const m = placement.audio?.find((x) => x.targetProperty === r.target) ?? null;
+        return (
+          <div key={r.target} className="flex flex-col gap-2">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={!!m} disabled={disabled} onChange={(e) => onChange(r.target, e.target.checked ? {} : null)} data-testid={`audio-toggle-${r.target}`} />
+              {r.toggle}
+            </label>
+            {m && <MappingFields name={r.name} mapping={m} disabled={disabled} onChange={(p) => onChange(r.target, p)} />}
+          </div>
+        );
+      })}
+      {placement.audio && (
+        <button type="button" className={btnCls} disabled={disabled} onClick={onClear}>
+          Reset sound response
+        </button>
+      )}
+    </section>
+  );
+}
+
 // ── Object inspector ────────────────────────────────────────────
 
 export function ObjectInspector({
@@ -121,6 +200,9 @@ export function ObjectInspector({
     material: (assetId: string, m: Partial<Asset3DMaterial>) => void;
     /** WS-14: per-placement look (null = reset to the asset default, {} = start an override). */
     override: (m: PlacementMaterialOverride | null) => void;
+    /** WS-15: sound response per target ({} = switch on with defaults, null = off). */
+    audio: (target: PlacementAudioTarget, patch: AudioMappingPatch | null) => void;
+    clearAudio: () => void;
     duplicate: () => void;
     remove: () => void;
     focus: () => void;
@@ -279,6 +361,8 @@ export function ObjectInspector({
         </section>
       )}
 
+      <SoundResponseSection placement={placement} sceneHasSound={!!doc.scene.audio} disabled={disabled} onChange={on.audio} onClear={on.clearAudio} />
+
       {asset && (
         <section aria-label="Material" className="flex flex-col gap-3 border-t border-[var(--color-border)] pt-3">
           <p className="text-xs text-[var(--color-fg-muted)]">
@@ -320,15 +404,53 @@ export function ScenePanel({
     view: (v: "perspective" | "front" | "top" | "side") => void;
     viewScene: () => void;
     saveStartingCamera: () => void;
+    /** WS-15: scene sound (signal null = no sound; lighting null = lights stay still). */
+    sound: (p: { signal?: AudioSignalId | null; lighting?: AudioMappingPatch | null }) => void;
   };
 }) {
   const presetId = useId();
+  const signalId = useId();
   const floorId = useId();
   const [preset, setPreset] = useState(ENVIRONMENT_PRESETS[0]!.id);
   const env = scene.environment;
   const cam = scene.camera;
   return (
     <div className="flex flex-col gap-5" data-testid="scene-panel">
+      <section aria-labelledby={`${signalId}-h`} className="flex flex-col gap-3" data-testid="scene-sound">
+        <h3 id={`${signalId}-h`} className="text-sm font-semibold">
+          Sound
+        </h3>
+        <div>
+          <label htmlFor={signalId} className={labelCls}>
+            Test signal
+          </label>
+          <select
+            id={signalId}
+            className={fieldCls}
+            value={scene.audio?.signal ?? ""}
+            disabled={disabled}
+            onChange={(e) => on.sound({ signal: e.target.value ? (e.target.value as AudioSignalId) : null })}
+          >
+            <option value="">No sound</option>
+            {AUDIO_SIGNALS.map((id) => (
+              <option key={id} value={id}>
+                {AUDIO_SIGNAL_INFO[id].title} — {AUDIO_SIGNAL_INFO[id].description}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-[var(--color-fg-muted)]">Generated in the fan&apos;s browser. Fans start it themselves; it never plays on its own.</p>
+        </div>
+        {scene.audio && (
+          <>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={!!scene.audio.lighting} disabled={disabled} onChange={(e) => on.sound({ lighting: e.target.checked ? {} : null })} data-testid="audio-toggle-LIGHT_INTENSITY" />
+              Lights follow loudness
+            </label>
+            {scene.audio.lighting && <MappingFields name="Light" mapping={scene.audio.lighting} disabled={disabled} onChange={(p) => on.sound({ lighting: p })} />}
+          </>
+        )}
+      </section>
+
       <section aria-labelledby={`${presetId}-env`} className="flex flex-col gap-3">
         <h3 id={`${presetId}-env`} className="text-sm font-semibold">
           Environment

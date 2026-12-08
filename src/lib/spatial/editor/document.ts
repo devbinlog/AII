@@ -11,8 +11,15 @@ import { lookupTrustedGltf } from "../assets-registry";
 import { effectiveMaterial } from "../resolve";
 import type { CameraPose } from "../camera";
 import {
+  AUDIO_BANDS,
+  AUDIO_SIGNALS,
+  AUDIO_TARGET_LIMITS,
+  PLACEMENT_AUDIO_TARGETS,
   SPATIAL_SCHEMA_VERSION,
   type Asset3D,
+  type AudioMapping,
+  type AudioSignalId,
+  type PlacementAudioTarget,
   type Asset3DMaterial,
   type ColorRef,
   type ContentRef,
@@ -449,6 +456,124 @@ export function placementsUsingAsset(doc: SpatialDocument, assetId: string): num
 }
 
 // ── Environment / lighting ──
+
+// ── WS-15 audio mappings ──
+//
+// Only the mapping SETTINGS are document data. Live audio levels and the offsets they
+// produce exist in the viewer at runtime and never reach the document or its history.
+
+/** Starting values when a mapping is switched on (also the "Reset" values). */
+export const DEFAULT_AUDIO_MAPPINGS: Record<PlacementAudioTarget | "LIGHT_INTENSITY", AudioMapping> = {
+  OBJECT_SCALE: { enabled: true, sourceBand: "BASS", targetProperty: "OBJECT_SCALE", sensitivity: 1.5, smoothing: 0.45, minValue: 0, maxValue: 0.2 },
+  MATERIAL_EMISSIVE_INTENSITY: { enabled: true, sourceBand: "TREBLE", targetProperty: "MATERIAL_EMISSIVE_INTENSITY", sensitivity: 3, smoothing: 0.4, minValue: 0, maxValue: 1.2 },
+  OBJECT_ROTATION_OFFSET: { enabled: true, sourceBand: "MID", targetProperty: "OBJECT_ROTATION_OFFSET", sensitivity: 3, smoothing: 0.6, minValue: 0, maxValue: 0.4 },
+  LIGHT_INTENSITY: { enabled: true, sourceBand: "RMS", targetProperty: "LIGHT_INTENSITY", sensitivity: 1.5, smoothing: 0.6, minValue: 0, maxValue: 0.8 },
+};
+
+export type AudioMappingPatch = Partial<Pick<AudioMapping, "enabled" | "sourceBand" | "sensitivity" | "smoothing" | "minValue" | "maxValue">>;
+
+const AUDIO_PATCH_KEYS = new Set(["enabled", "sourceBand", "sensitivity", "smoothing", "minValue", "maxValue"]);
+
+/** Applies a patch to a mapping with the schema's rules; a string is the refusal reason. */
+function patchMapping(m: AudioMapping, patch: AudioMappingPatch): AudioMapping | string {
+  if (Object.keys(patch).some((k) => !AUDIO_PATCH_KEYS.has(k))) return "Only band, sensitivity, smoothing and range can be changed";
+  const next: AudioMapping = { ...m };
+  if (patch.enabled !== undefined) {
+    if (typeof patch.enabled !== "boolean") return "Invalid setting";
+    next.enabled = patch.enabled;
+  }
+  if (patch.sourceBand !== undefined) {
+    if (!(AUDIO_BANDS as readonly string[]).includes(patch.sourceBand)) return "Unknown sound band";
+    next.sourceBand = patch.sourceBand;
+  }
+  const limit = AUDIO_TARGET_LIMITS[m.targetProperty].max;
+  const nums: [keyof AudioMappingPatch & ("sensitivity" | "smoothing" | "minValue" | "maxValue"), number, number][] = [
+    ["sensitivity", 0, 4],
+    ["smoothing", 0, 0.95],
+    ["minValue", 0, limit],
+    ["maxValue", 0, limit],
+  ];
+  for (const [k, lo, hi] of nums) {
+    const v = patch[k];
+    if (v === undefined) continue;
+    if (!finite(v)) return "Sound settings must be numbers";
+    next[k] = tidy(clamp(v, lo, hi), 1e-3);
+  }
+  // Keep the range ordered: moving one end past the other carries it along.
+  if (next.minValue > next.maxValue) {
+    if (patch.minValue !== undefined) next.maxValue = next.minValue;
+    else next.minValue = next.maxValue;
+  }
+  return next;
+}
+
+/**
+ * Turns a placement's mapping for one target on (defaults), changes it (patch) or removes it
+ * (null). The field disappears when the last mapping goes, so the placement is v1 again.
+ */
+export function setPlacementAudio(doc: SpatialDocument, id: string, target: PlacementAudioTarget, patch: AudioMappingPatch | null): Edit {
+  const p = doc.scene.placements.find((x) => x.placementId === id);
+  if (!p) return refuse(doc, "Nothing selected");
+  if (!(PLACEMENT_AUDIO_TARGETS as readonly string[]).includes(target)) return refuse(doc, "Objects can react with size, glow or turn only");
+  const list = p.audio ?? [];
+  const current = list.find((m) => m.targetProperty === target) ?? null;
+  if (patch === null) {
+    if (!current) return ok(doc);
+    const rest = list.filter((m) => m !== current);
+    return ok(
+      replacePlacement(doc, id, (x) => {
+        const { audio: _drop, ...base } = x;
+        void _drop;
+        return rest.length ? { ...base, audio: rest } : base;
+      })
+    );
+  }
+  const next = patchMapping(current ?? { ...DEFAULT_AUDIO_MAPPINGS[target] }, patch);
+  if (typeof next === "string") return refuse(doc, next);
+  if (current && canonicalJson(next) === canonicalJson(current)) return ok(doc);
+  const order = (m: AudioMapping) => PLACEMENT_AUDIO_TARGETS.indexOf(m.targetProperty as PlacementAudioTarget);
+  const updated = [...list.filter((m) => m !== current), next].sort((a, b) => order(a) - order(b));
+  return ok(replacePlacement(doc, id, (x) => ({ ...x, audio: updated })));
+}
+
+/** Removes every sound reaction of a placement ("Reset sound reaction"). */
+export function clearPlacementAudio(doc: SpatialDocument, id: string): Edit {
+  const p = doc.scene.placements.find((x) => x.placementId === id);
+  if (!p) return refuse(doc, "Nothing selected");
+  if (!p.audio) return ok(doc);
+  return ok(
+    replacePlacement(doc, id, (x) => {
+      const { audio: _drop, ...base } = x;
+      void _drop;
+      return base;
+    })
+  );
+}
+
+/**
+ * Scene sound: the generated programme (null removes sound from the scene entirely) and the
+ * lighting mapping (null removes it, a patch switches it on or changes it).
+ */
+export function setSceneAudio(doc: SpatialDocument, patch: { signal?: AudioSignalId | null; lighting?: AudioMappingPatch | null }): Edit {
+  if (patch.signal === null) {
+    if (!doc.scene.audio) return ok(doc);
+    const { audio: _drop, ...scene } = doc.scene;
+    void _drop;
+    return ok({ ...doc, scene });
+  }
+  if (patch.signal !== undefined && !(AUDIO_SIGNALS as readonly string[]).includes(patch.signal)) return refuse(doc, "Unknown test signal");
+  const signal = patch.signal ?? doc.scene.audio?.signal;
+  if (!signal) return refuse(doc, "Choose a test signal first");
+  const audio: NonNullable<Scene3D["audio"]> = { signal, ...(doc.scene.audio?.lighting ? { lighting: doc.scene.audio.lighting } : {}) };
+  if (patch.lighting === null) delete audio.lighting;
+  else if (patch.lighting !== undefined) {
+    const next = patchMapping(audio.lighting ?? { ...DEFAULT_AUDIO_MAPPINGS.LIGHT_INTENSITY }, patch.lighting);
+    if (typeof next === "string") return refuse(doc, next);
+    audio.lighting = next;
+  }
+  if (doc.scene.audio && canonicalJson(audio) === canonicalJson(doc.scene.audio)) return ok(doc);
+  return ok({ ...doc, scene: { ...doc.scene, audio } });
+}
 
 export function setEnvironment(doc: SpatialDocument, patch: Partial<Scene3D["environment"]>): Edit {
   if (patch.background !== undefined && !isColorRef(patch.background)) return refuse(doc, "Background is #rrggbb or a brand colour");

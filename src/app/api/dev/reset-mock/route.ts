@@ -11,5 +11,8 @@ export async function POST() {
   }
   const { resetMockData } = await import("@/lib/mock/adapters");
   resetMockData({ keepSessions: true });
+  // WS-13 builder drafts live in their own store (src/lib/spatial/repository.ts).
+  const { resetSpatialDrafts } = await import("@/lib/spatial/repository");
+  resetSpatialDrafts();
   return NextResponse.json({ ok: true, reset: "mock-fixtures", keptSessions: true });
 }

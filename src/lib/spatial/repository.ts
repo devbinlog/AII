@@ -39,6 +39,95 @@ export function createFixtureSpatialRepository(scenes: readonly Scene3D[], asset
   };
 }
 
+// ── Drafts (WS-13 builder) ─────────────────────────────────────
+//
+// Mock semantics, stated plainly: drafts live in this server process's memory (kept on
+// globalThis so dev hot reloads don't drop them). They survive browser reloads and
+// navigation, NOT a server restart, and /api/dev/reset-mock clears them. Drafts are
+// never read by public pages — those only call getPublishedScene().
+//
+// Concurrency contract: every save names the revision it was based on (null = "no draft
+// yet"). A mismatch is a conflict and nothing is written — the same contract a database
+// adapter would implement with a conditional UPDATE … WHERE revision = $base.
+
+export interface SpatialDraft {
+  artistId: string;
+  sceneType: SceneType;
+  scene: Scene3D;
+  assets: Asset3D[];
+  /** 1, 2, 3 … per (artist, scene type); bumps on every successful save. */
+  revision: number;
+  updatedAt: string;
+  updatedBy: string;
+  /** Published scene version the draft started from (null = started blank). */
+  basedOnVersion: number | null;
+}
+
+export type SaveDraftResult =
+  | { ok: true; draft: SpatialDraft }
+  | { ok: false; reason: "conflict"; current: { revision: number; updatedAt: string } | null };
+
+export interface SpatialDraftStore {
+  getDraft(artistId: string, sceneType: SceneType): Promise<SpatialDraft | null>;
+  saveDraft(input: {
+    artistId: string;
+    sceneType: SceneType;
+    scene: Scene3D;
+    assets: Asset3D[];
+    baseRevision: number | null;
+    updatedBy: string;
+    basedOnVersion: number | null;
+  }): Promise<SaveDraftResult>;
+  /** Assets the artist may place (their library), deep-frozen copies. */
+  listAssets(artistId: string): Promise<Asset3D[]>;
+}
+
+const draftKey = (artistId: string, sceneType: SceneType) => `${artistId}::${sceneType}`;
+
+export function createMemoryDraftStore(map: Map<string, SpatialDraft>, library: readonly Asset3D[]): SpatialDraftStore {
+  return {
+    async getDraft(artistId, sceneType) {
+      const d = map.get(draftKey(artistId, sceneType));
+      return d ? deepFreeze(structuredClone(d)) : null;
+    },
+    async saveDraft(input) {
+      const key = draftKey(input.artistId, input.sceneType);
+      const current = map.get(key) ?? null;
+      if ((current?.revision ?? null) !== input.baseRevision) {
+        return { ok: false, reason: "conflict", current: current ? { revision: current.revision, updatedAt: current.updatedAt } : null };
+      }
+      const draft: SpatialDraft = {
+        artistId: input.artistId,
+        sceneType: input.sceneType,
+        scene: structuredClone(input.scene),
+        assets: structuredClone(input.assets),
+        revision: (current?.revision ?? 0) + 1,
+        updatedAt: new Date().toISOString(),
+        updatedBy: input.updatedBy,
+        basedOnVersion: current ? current.basedOnVersion : input.basedOnVersion,
+      };
+      map.set(key, draft);
+      return { ok: true, draft: deepFreeze(structuredClone(draft)) };
+    },
+    async listAssets(artistId) {
+      return deepFreeze(structuredClone(library.filter((a) => a.artistId === artistId)));
+    },
+  };
+}
+
+const globalForDrafts = globalThis as typeof globalThis & { __aiiSpatialDrafts?: Map<string, SpatialDraft> };
+const draftMap = (globalForDrafts.__aiiSpatialDrafts ??= new Map<string, SpatialDraft>());
+
+/** Dev/E2E reset (called by /api/dev/reset-mock). */
+export function resetSpatialDrafts(): void {
+  draftMap.clear();
+}
+
+/** MOCK_ONLY → in-memory drafts. Other data modes → null: no persistent adapter exists yet. */
+export function getSpatialDraftStore(): SpatialDraftStore | null {
+  return (process.env["NEXT_PUBLIC_DATA_MODE"] ?? "MOCK_ONLY") === "MOCK_ONLY" ? createMemoryDraftStore(draftMap, SPATIAL_ASSET_FIXTURES) : null;
+}
+
 const fixtureRepository = createFixtureSpatialRepository(SPATIAL_SCENE_FIXTURES, SPATIAL_ASSET_FIXTURES);
 const emptyRepository: SpatialRepository = { getPublishedScene: async () => null };
 

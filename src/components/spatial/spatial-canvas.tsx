@@ -17,7 +17,7 @@ import { clampPanTarget, dolly, fitToAspect, focusPose, initialPose, orbit, roun
 import type { ResolvedPlacement, ResolvedScene } from "@/lib/spatial/resolve";
 import type { AnimationKind, Vec3 } from "@/lib/spatial/types";
 import { GltfObject, ProceduralObject, type GltfStatus } from "./spatial-objects";
-import { spatialSession } from "./spatial-session";
+import { spatialKeys, spatialSession } from "./spatial-session";
 import { SceneBackdrop } from "./spatial-scene-parts";
 
 export type CameraCommand =
@@ -63,9 +63,11 @@ interface ControlsLike {
 /** Aspect ratio the scene compositions are framed for; narrower viewports back the camera off. */
 const REF_ASPECT = 1.35;
 
-const sceneKey = (s: ResolvedScene) => `${s.sceneId}@${s.version}`;
+/** Artist-namespaced: continuity never crosses from one artist to another. */
+const sceneKey = (s: ResolvedScene) => spatialKeys.scene(s);
 
 function SpatialObject({
+  artistId,
   placement,
   highlight,
   trigger,
@@ -74,6 +76,7 @@ function SpatialObject({
   onPick,
   onGltfStatus,
 }: {
+  artistId: string;
   placement: ResolvedPlacement;
   highlight: 0 | 1 | 2;
   trigger: AnimationTrigger | undefined;
@@ -84,7 +87,7 @@ function SpatialObject({
 }) {
   const inner = useRef<Group>(null);
   const invalidate = useThree((s) => s.invalidate);
-  const spin = useRef(placement.idle?.animation === "spin" ? spatialSession.getSpin(placement.assetId) ?? 0 : 0);
+  const spin = useRef(placement.idle?.animation === "spin" ? spatialSession.getSpin(artistId, placement.assetId) ?? 0 : 0);
   const clock = useRef(0);
   const oneShot = useRef<{ animation: AnimationKind; start: number; duration: number } | null>(null);
 
@@ -98,9 +101,9 @@ function SpatialObject({
     const id = placement.assetId;
     const s = spin;
     return () => {
-      if (placement.idle?.animation === "spin") spatialSession.setSpin(id, s.current);
+      if (placement.idle?.animation === "spin") spatialSession.setSpin(artistId, id, s.current);
     };
-  }, [placement.assetId, placement.idle]);
+  }, [artistId, placement.assetId, placement.idle]);
 
   useFrame((_, delta) => {
     const g = inner.current;
@@ -391,6 +394,7 @@ export function SpatialCanvas(props: SpatialCanvasProps) {
       {scene.placements.map((p) => (
         <SpatialObject
           key={p.placementId}
+          artistId={scene.artistId}
           placement={p}
           highlight={p.placementId === selectedId ? 2 : p.placementId === hoveredId ? 1 : 0}
           trigger={animations[p.placementId]}

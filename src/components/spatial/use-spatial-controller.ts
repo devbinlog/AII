@@ -4,10 +4,11 @@
 // object and the immersive space. Actions come pre-resolved from the server (resolve.ts);
 // this only executes the fixed set below — there is no code path that evaluates data.
 
-import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import type { ResolvedAction, ResolvedPlacement, ResolvedScene } from "@/lib/spatial/resolve";
 import type { AnimationTrigger, CameraCommand } from "./spatial-canvas";
+import { spatialKeys, spatialSession } from "./spatial-session";
 
 const INTERNAL_HREF = /^\/(releases|campaigns|artists)\/[A-Za-z0-9_%-]+$/;
 
@@ -52,6 +53,22 @@ export function useSpatialController(
   const next = () => ++nonce.current;
 
   const byId = useMemo(() => new Map(scene.placements.map((p) => [p.placementId, p])), [scene]);
+  const key = spatialKeys.scene(scene);
+
+  // WS-14: Back/Forward returns to the object the fan had selected (no actions re-run: no
+  // camera move, no navigation). Fresh visits start unselected; a stale id is ignored.
+  useEffect(() => {
+    if (!spatialSession.isHistoryTraversal()) return;
+    const saved = spatialSession.getSelection(key);
+    const p = saved ? byId.get(saved) : undefined;
+    if (!p?.selectable) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- restore needs sessionStorage, which exists only after mount
+    setSelectedId(p.placementId);
+    setInfoId(p.placementId);
+  }, [key, byId]);
+  useEffect(() => {
+    spatialSession.setSelection(key, selectedId);
+  }, [key, selectedId]);
 
   const run = useCallback(
     (actions: ResolvedAction[]) => {

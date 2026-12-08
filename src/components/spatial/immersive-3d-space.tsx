@@ -75,7 +75,6 @@ export function Immersive3DSpace({
         </SpatialViewport>
 
         <aside className="flex flex-col gap-4">
-          <SceneAudioPanel audio={sound} variant="space" reducedMotion={reducedMotion} />
           <section className="min-h-36 border border-[var(--color-border)] bg-[var(--color-bg-secondary)] p-4" aria-live="polite" data-testid="space-info">
             {info ? (
               <>
@@ -121,6 +120,9 @@ export function Immersive3DSpace({
               ))}
             </ul>
           </section>
+
+          {/* After the object list: on phones the list (and its links) keeps its WS-12 position. */}
+          <SceneAudioPanel audio={sound} variant="space" reducedMotion={reducedMotion} />
 
           <details className="border border-[var(--color-border)] bg-[var(--color-bg-secondary)] p-3 text-sm" id={helpId}>
             <summary className="cursor-pointer font-medium">How to explore</summary>

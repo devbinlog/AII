@@ -122,8 +122,11 @@ Scene3D.audio?: { signal: "pulse"|"shimmer"|"spectrum"; lighting?: AudioMapping 
 
 `/artists/[slug]/space` (v2): "Spectrum" programme. Bass → identity size (≤ +22 %), treble →
 identity glow (+1.4) and prism glow (+1.6), mid → Moonwave disc turn (≤ 0.5 rad), loudness →
-lights (+80 %). The panel sits above the info panel; the object list, links and camera
-controls work with sound off, blocked, unavailable, or without WebGL.
+lights (+80 %). The panel sits after the info panel and the object list: placed above them it
+pushed the list down on phones, and the WS-12 Back/Forward test then returned to a scroll
+position where the 3D view was offscreen (paused, no frame) — reproduced 4/4, fixed 4/4.
+The object list, links and camera controls work with sound off, blocked, unavailable, or
+without WebGL.
 
 ## 7. Release integration
 

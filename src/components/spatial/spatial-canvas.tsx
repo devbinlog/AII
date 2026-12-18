@@ -217,7 +217,8 @@ function CameraRig({
   command,
   reducedMotion,
   gestureMode,
-}: Pick<SpatialCanvasProps, "scene" | "command" | "reducedMotion" | "gestureMode">) {
+  diagnostics,
+}: Pick<SpatialCanvasProps, "scene" | "command" | "reducedMotion" | "gestureMode" | "diagnostics">) {
   const camera = useThree((s) => s.camera);
   const get = useThree((s) => s.get);
   const invalidate = useThree((s) => s.invalidate);
@@ -228,20 +229,14 @@ function CameraRig({
   const beforeFocus = useRef<CameraPose | null>(null);
   const key = sceneKey(scene);
   /** The scene's initial pose, backed off for narrow viewports (used on first view and Reset). */
-  // Read through a ref: the restore effect below depends on home(), and must not re-run (and
-  // re-apply a stored pose) just because the placements array was rebuilt.
-  const placementsRef = useRef(scene.placements);
-  useEffect(() => {
-    placementsRef.current = scene.placements;
-  }, [scene.placements]);
   const home = useCallback(() => {
     const { width, height } = get().size;
     // WS-18: narrow viewports frame the selectable content (see framePose) instead of a fixed back-off.
-    const items = placementsRef.current
+    const items = scene.placements
       .filter((p) => p.selectable)
       .map((p) => ({ center: [p.position[0], p.position[1] + (p.kind === "campaign" ? 1.15 * p.scale : 0), p.position[2]] as Vec3, radius: p.radius }));
     return framePose(initialPose(scene.camera), width / Math.max(1, height), REF_ASPECT, scene.camera, items);
-  }, [get, scene.camera]);
+  }, [get, scene.camera, scene.placements]);
 
   const current = (): CameraPose => ({
     position: [camera.position.x, camera.position.y, camera.position.z],
@@ -316,6 +311,11 @@ function CameraRig({
       controls.target.set(...next.target);
       controls.update();
       if (persist) spatialSession.setCamera(key, { position: roundVec(next.position), target: roundVec(next.target) });
+      // The pose changed without a frame. If the canvas is paused (off-screen: frameloop
+      // "never"), invalidate() renders nothing and the per-frame camera diagnostic would keep
+      // the previous pose, so report the camera that was actually set here as well.
+      const t = controls.target;
+      diagnostics("camera", JSON.stringify({ position: roundVec([camera.position.x, camera.position.y, camera.position.z]), target: roundVec([t.x, t.y, t.z]) }));
     } else {
       // A new command starts from wherever the camera is now (including mid-flight).
       const quick = command.kind === "orbit" || command.kind === "dolly";
@@ -528,7 +528,7 @@ export function SpatialCanvas(props: SpatialCanvasProps) {
         maxPolarAngle={scene.camera.maxPolarAngle}
         screenSpacePanning={false}
       />
-      <CameraRig scene={scene} command={command} reducedMotion={reducedMotion} gestureMode={gestureMode} />
+      <CameraRig scene={scene} command={command} reducedMotion={reducedMotion} gestureMode={gestureMode} diagnostics={diagnostics} />
       <Probe scene={scene} diagnostics={diagnostics} />
       <CursorSync hovered={hoveredId !== null} />
       <ContextWatch {...(props.onContextLost ? { onLost: props.onContextLost } : {})} />

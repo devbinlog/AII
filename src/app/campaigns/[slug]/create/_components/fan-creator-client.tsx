@@ -337,8 +337,11 @@ export function FanCreatorClient({
         );
         if (mergedSchema) {
           runtimeRef.current.setSchema(mergedSchema);
-          // Render a preview frame without resetting playback position
-          if (!isPlaying) {
+          // Render a preview frame without resetting playback position. Read the runtime's
+          // live status: `isPlaying` in this closure is from the render that armed the timer,
+          // so after mount or a scene switch (which starts playback) it is stale and reset()
+          // stopped the freshly started scene ~300 ms later.
+          if (runtimeRef.current.getSnapshot().status !== "playing") {
             runtimeRef.current.reset();
           }
         }

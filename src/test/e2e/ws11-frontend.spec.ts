@@ -118,14 +118,16 @@ test.describe("Fan creator", { tag: ["@fan"] }, () => {
   test("on a phone the preview stays usable above the controls", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/campaigns/moonwave-fan-artwork/create");
-    const play = page.getByRole("button", { name: "Play" });
+    // The play/pause control: the scene plays on load (WS-17 fixed a stale-closure reset that
+    // used to stop it ~300 ms later), so it may read either label.
+    const play = page.getByRole("button", { name: /^(Play|Pause)$/ });
     await expect(play).toBeVisible({ timeout: STEP_TIMEOUT });
     const preview = page.locator("main").filter({ has: play });
     const box = (await preview.boundingBox())!;
     expect(box.width).toBeGreaterThan(360);
-    // Play and Export are fully inside the viewport.
-    for (const name of ["Play", "Export PNG"]) {
-      const b = (await page.getByRole("button", { name }).boundingBox())!;
+    // Play/Pause and Export are fully inside the viewport.
+    for (const control of [play, page.getByRole("button", { name: "Export PNG" })]) {
+      const b = (await control.boundingBox())!;
       expect(b.x).toBeGreaterThanOrEqual(0);
       expect(b.x + b.width).toBeLessThanOrEqual(390);
     }

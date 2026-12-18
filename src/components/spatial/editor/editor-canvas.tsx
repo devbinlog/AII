@@ -215,11 +215,19 @@ export function EditorCanvas(props: EditorCanvasProps) {
   const guard = useDragGuard();
   const assetById = useMemo(() => new Map(assets.map((a) => [a.assetId, a])), [assets]);
   const environment = useMemo(
-    () => ({ ...scene.environment, background: resolveColor(scene.environment.background, palette) }),
+    () => ({
+      background: resolveColor(scene.environment.background, palette),
+      fog: scene.environment.fog,
+      floor: scene.environment.floor,
+      // WS-18: the builder shows the same studio reflections as the viewer.
+      reflections: scene.environment.reflections
+        ? { intensity: scene.environment.reflections.intensity, tint: resolveColor(scene.environment.reflections.tint, palette) }
+        : null,
+    }),
     [scene.environment, palette]
   );
   const lighting = useMemo(
-    () => ({ ambient: scene.lighting.ambient, lights: scene.lighting.lights.map((l) => ({ ...l, color: resolveColor(l.color, palette) })) }),
+    () => ({ ambient: scene.lighting.ambient, lights: scene.lighting.lights.map((l) => ({ kind: l.kind, position: l.position, color: resolveColor(l.color, palette), intensity: l.intensity, audioReactive: false })) }),
     [scene.lighting, palette]
   );
   // The gizmo needs the selected object's Object3D, which exists only after that object

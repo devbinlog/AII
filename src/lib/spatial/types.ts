@@ -36,6 +36,10 @@ export const PROCEDURAL_GENERATORS = [
   // WS-17 (additive, schema stays v1): audio-reactive ribbon sculpture. Its shape and band
   // response are bounded numeric params (src/lib/spatial/ribbon.ts); nothing is executable.
   "sound-ribbon",
+  // WS-18 (additive): content objects with their own silhouettes. Older scenes keep using
+  // release-disc / campaign-portal; nothing is required to switch.
+  "release-sleeve",
+  "campaign-gate",
 ] as const;
 export type ProceduralGenerator = (typeof PROCEDURAL_GENERATORS)[number];
 
@@ -221,6 +225,24 @@ export interface Scene3DLight {
   position: Vec3;
   color: ColorRef;
   intensity: number;
+  /**
+   * WS-18 (optional): when ANY light of a scene sets this, only those lights follow the
+   * scene's sound lighting mapping; when none does, every light follows it (WS-15 behaviour).
+   */
+  audioReactive?: boolean;
+}
+
+/** WS-18 floors: "stage" = dark satin floor with soft contact shadows, open to the fog (no wall). */
+export const SCENE_FLOORS = ["none", "gallery", "stage"] as const;
+export type SceneFloor = (typeof SCENE_FLOORS)[number];
+
+/**
+ * WS-18 (optional): studio reflections — an environment map rendered ONCE inside the canvas
+ * from a few soft light panels (no file, no network). `tint` colours one rim panel.
+ */
+export interface SceneReflections {
+  intensity: number; // 0..2
+  tint: ColorRef;
 }
 
 /** The release or campaign a "release" / "campaign" scene belongs to (required for those types only). */
@@ -237,7 +259,9 @@ export interface Scene3D {
   environment: {
     background: ColorRef;
     fog: { near: number; far: number } | null;
-    floor: "none" | "gallery";
+    floor: SceneFloor;
+    /** WS-18 (optional, additive). */
+    reflections?: SceneReflections;
   };
   camera: Scene3DCamera;
   lighting: { ambient: number; lights: Scene3DLight[] };

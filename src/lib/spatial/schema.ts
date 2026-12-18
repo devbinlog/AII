@@ -12,6 +12,7 @@ import {
   PLACEMENT_AUDIO_TARGETS,
   INTERACTION_TRIGGERS,
   PROCEDURAL_GENERATORS,
+  SCENE_FLOORS,
   SCENE_TYPES,
   SPATIAL_SCHEMA_VERSION,
   type Asset3D,
@@ -149,6 +150,7 @@ const light = z.strictObject({
   position: vec3,
   color: colorRef,
   intensity: z.number().min(0).max(50),
+  audioReactive: z.boolean().optional(),
 });
 
 export const MAX_PLACEMENTS = 32;
@@ -169,7 +171,8 @@ export const scene3DSchema = z.strictObject({
   environment: z.strictObject({
     background: colorRef,
     fog: z.strictObject({ near: z.number().min(0), far: z.number().gt(0) }).nullable(),
-    floor: z.enum(["none", "gallery"]),
+    floor: z.enum(SCENE_FLOORS),
+    reflections: z.strictObject({ intensity: z.number().min(0).max(2), tint: colorRef }).optional(),
   }),
   camera: z.strictObject({
     position: vec3,

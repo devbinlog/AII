@@ -27,6 +27,7 @@ import type {
   ProceduralGenerator,
   Scene3D,
   Scene3DCamera,
+  SceneFloor,
   SceneType,
   Vec3,
 } from "./types";
@@ -120,9 +121,18 @@ export interface ResolvedScene {
   sceneType: SceneType;
   version: number;
   artistId: string;
-  environment: { background: HexColor; fog: { near: number; far: number } | null; floor: "none" | "gallery" };
+  environment: {
+    background: HexColor;
+    fog: { near: number; far: number } | null;
+    floor: SceneFloor;
+    /** WS-18: studio reflections with the tint resolved (null = none, as before). */
+    reflections: { intensity: number; tint: HexColor } | null;
+  };
   camera: Scene3DCamera;
-  lighting: { ambient: number; lights: { kind: "directional" | "point" | "spot"; position: Vec3; color: HexColor; intensity: number }[] };
+  lighting: {
+    ambient: number;
+    lights: { kind: "directional" | "point" | "spot"; position: Vec3; color: HexColor; intensity: number; audioReactive: boolean }[];
+  };
   placements: ResolvedPlacement[];
   /** WS-15: the generated programme and lighting mapping (null = no sound for this scene). */
   audio: { signal: AudioSignalId; lighting: AudioMapping | null } | null;
@@ -338,11 +348,24 @@ export function resolveScene(input: unknown, assets: readonly Asset3D[], data: S
         background: color(scene.environment.background, palette),
         fog: scene.environment.fog ? { ...scene.environment.fog } : null,
         floor: scene.environment.floor,
+        reflections: scene.environment.reflections
+          ? { intensity: scene.environment.reflections.intensity, tint: color(scene.environment.reflections.tint, palette) }
+          : null,
       },
       camera: { ...scene.camera, position: vec(scene.camera.position), target: vec(scene.camera.target) },
       lighting: {
         ambient: scene.lighting.ambient,
-        lights: scene.lighting.lights.map((l) => ({ kind: l.kind, position: vec(l.position), color: color(l.color, palette), intensity: l.intensity })),
+        // WS-18: no light opts in → all lights follow the sound mapping (WS-15 behaviour).
+        lights: (() => {
+          const scoped = scene.lighting.lights.some((l) => l.audioReactive === true);
+          return scene.lighting.lights.map((l) => ({
+            kind: l.kind,
+            position: vec(l.position),
+            color: color(l.color, palette),
+            intensity: l.intensity,
+            audioReactive: scoped ? l.audioReactive === true : true,
+          }));
+        })(),
       },
       placements,
       audio: scene.audio ? { signal: scene.audio.signal, lighting: scene.audio.lighting ? { ...scene.audio.lighting } : null } : null,

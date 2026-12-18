@@ -5,7 +5,7 @@
 
 import { z } from "zod";
 import type { SceneSchema, SceneTransform, SceneObject, InteractionMapping } from "@/types/domain";
-import { SCENE_SCHEMA_VERSION } from "@/types/domain";
+import { SCENE_SCHEMA_VERSION, WAVE_FIELD_COMPOSITIONS, WAVE_FIELD_FORMS, WAVE_FIELD_PALETTES } from "@/types/domain";
 
 // ============================================================
 // Primitive helpers
@@ -99,6 +99,21 @@ const WaveformConfigZod = z.object({
 });
 
 // ============================================================
+// WaveFieldConfig (WS-17) — bounded, allow-listed
+// ============================================================
+
+export const WaveFieldConfigZod = z.strictObject({
+  form: z.enum(WAVE_FIELD_FORMS),
+  density: z.number().int().min(4).max(48),
+  distortion: z.number().min(0).max(1),
+  direction: z.number().min(-90).max(90),
+  palette: z.enum(WAVE_FIELD_PALETTES),
+  speed: z.number().min(0).max(1),
+  reactivity: z.number().min(0).max(1),
+  composition: z.enum(WAVE_FIELD_COMPOSITIONS),
+});
+
+// ============================================================
 // SceneObjectData — discriminated union
 // ============================================================
 
@@ -117,6 +132,7 @@ const SceneObjectDataZod = z.discriminatedUnion("type", [
     assetId: IDZod,
     modelFormat: z.enum(["glb", "gltf"]),
   }),
+  z.object({ type: z.literal("wave_field"), config: WaveFieldConfigZod }),
 ]);
 
 // ============================================================

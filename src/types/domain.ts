@@ -151,7 +151,8 @@ export type SceneObjectType =
   | "particle"
   | "waveform"
   | "group"
-  | "object3d";
+  | "object3d"
+  | "wave_field";
 
 export type ShapeVariant =
   | "rectangle"
@@ -206,6 +207,32 @@ export interface WaveformConfig {
   smoothing: number;    // 0-1
 }
 
+/**
+ * WS-17 generative wave composition (Fan Creator). Every field is bounded data — the
+ * renderer (src/lib/engine/renderer/objects/wave-field.ts) owns all drawing code.
+ * Fractional controls are normalised 0..1 so fan sliders map one to one.
+ */
+export const WAVE_FIELD_FORMS = ["ribbons", "rings", "lattice"] as const;
+export const WAVE_FIELD_COMPOSITIONS = ["centered", "thirds", "diagonal"] as const;
+/** Keep in sync with VISUAL_PALETTES in src/lib/visual/contract.ts (a unit test checks it). */
+export const WAVE_FIELD_PALETTES = ["ember", "tide", "aurora", "dusk", "mono"] as const;
+
+export interface WaveFieldConfig {
+  form: (typeof WAVE_FIELD_FORMS)[number];
+  /** Number of lines / rings, 4..48. */
+  density: number;
+  /** 0 (pure waves) .. 1 (strongly folded). */
+  distortion: number;
+  /** Flow direction in degrees, −90..90. */
+  direction: number;
+  palette: (typeof WAVE_FIELD_PALETTES)[number];
+  /** 0 (still) .. 1 (fast). */
+  speed: number;
+  /** 0 (ignores sound) .. 1 (full response; bass = form, mid = rhythm, treble = detail). */
+  reactivity: number;
+  composition: (typeof WAVE_FIELD_COMPOSITIONS)[number];
+}
+
 export type SceneObjectData =
   | { type: "text"; content: string }
   | { type: "image"; assetId: ID; alt: string }
@@ -213,7 +240,8 @@ export type SceneObjectData =
   | { type: "particle"; config: ParticleConfig }
   | { type: "waveform"; config: WaveformConfig }
   | { type: "group"; childIds: ID[] }
-  | { type: "object3d"; assetId: ID; modelFormat: "glb" | "gltf" };
+  | { type: "object3d"; assetId: ID; modelFormat: "glb" | "gltf" }
+  | { type: "wave_field"; config: WaveFieldConfig };
 
 export interface SceneObject {
   id: ID;

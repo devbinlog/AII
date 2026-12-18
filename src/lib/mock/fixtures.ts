@@ -5,6 +5,7 @@
  */
 
 import type {
+  EditableParameter,
   Artist,
   Campaign,
   Experience,
@@ -47,6 +48,7 @@ export const MOCK_IDS = {
   // Scenes
   SCENE_WAVEFORM_HERO: "scn_001",
   SCENE_PARTICLE_BURST: "scn_002",
+  SCENE_WAVE_COMPOSITION: "scn_003",
 
   // Experiences
   EXPERIENCE_MOONWAVE_MAIN: "exp_001",
@@ -437,6 +439,72 @@ export const MOCK_SCENES: Scene[] = [
     createdAt: "2026-09-01T00:00:00Z",
     updatedAt: "2026-09-10T00:00:00Z",
   },
+  {
+    // WS-17: generative wave composition — fans shape form, density, motion and sound response.
+    id: MOCK_IDS.SCENE_WAVE_COMPOSITION,
+    artistId: MOCK_IDS.ARTIST_FREEFALLERS,
+    experienceId: MOCK_IDS.EXPERIENCE_MOONWAVE_MAIN,
+    name: "Wave Composition",
+    description: "Generative wave field: fans compose form, density, direction, palette and sound response.",
+    thumbnailUrl: null,
+    schema: {
+      ...makeEmptySchema(MOCK_IDS.SCENE_WAVE_COMPOSITION),
+      backgroundColor: "#07070a",
+      audioTrackId: MOCK_IDS.TRACK_MOONWAVE_01,
+      objects: [
+        {
+          id: "obj_wave_001",
+          name: "Wave Field",
+          transform: { x: 960, y: 540, z: 0, width: 1920, height: 1080, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+          style: { fill: null, stroke: null, strokeWidth: 0, fontSize: null, fontFamily: null, fontWeight: null, textAlign: null, borderRadius: 0, blendMode: "normal" },
+          data: {
+            type: "wave_field",
+            config: { form: "ribbons", density: 22, distortion: 0.35, direction: -12, palette: "ember", speed: 0.4, reactivity: 0.7, composition: "thirds" },
+          },
+          visible: true,
+          locked: false,
+          parentId: null,
+          createdAt: "2026-12-18T00:00:00Z",
+          updatedAt: "2026-12-18T00:00:00Z",
+        },
+        {
+          id: "obj_txt_003",
+          name: "Signature",
+          transform: { x: 120, y: 1000, z: 1, width: 900, height: 60, rotation: 0, scaleX: 1, scaleY: 1, opacity: 0.85 },
+          style: { fill: "#f5f5f0", stroke: null, strokeWidth: 0, fontSize: 34, fontFamily: null, fontWeight: 700, textAlign: "left", borderRadius: 0, blendMode: "normal" },
+          data: { type: "text", content: "FREEFALLERS — MOONWAVE" },
+          visible: true,
+          locked: false,
+          parentId: null,
+          createdAt: "2026-12-18T00:00:00Z",
+          updatedAt: "2026-12-18T00:00:00Z",
+        },
+      ],
+      interactions: [],
+    },
+    status: "published",
+    createdAt: "2026-12-18T00:00:00Z",
+    updatedAt: "2026-12-18T00:00:00Z",
+  },
+];
+
+/** The fan parameters of experience version 1.0.0, exactly as that version has always resolved them. */
+const MOONWAVE_V1_PARAMETERS: EditableParameter[] = [
+  { id: "ep_001", sceneId: MOCK_IDS.SCENE_WAVEFORM_HERO, objectId: "obj_wf_001", property: "style.fill", label: "Waveform Color", type: "color", defaultValue: "#e8192c" },
+  { id: "ep_002", sceneId: MOCK_IDS.SCENE_WAVEFORM_HERO, objectId: "obj_txt_001", property: "transform.opacity", label: "Title Opacity", type: "number", defaultValue: 1, min: 0, max: 1 },
+  { id: "ep_003", sceneId: MOCK_IDS.SCENE_PARTICLE_BURST, objectId: "obj_pt_001", property: "style.fill", label: "Particle Color", type: "color", defaultValue: "#e8192c" },
+];
+
+/** WS-17: Wave Composition controls (bounded; fractional ones are 0..1 so sliders map 1:1). */
+const WAVE_COMPOSITION_PARAMETERS: EditableParameter[] = [
+  { id: "ep_004", sceneId: MOCK_IDS.SCENE_WAVE_COMPOSITION, objectId: "obj_wave_001", property: "data.config.form", label: "Form", type: "select", defaultValue: "ribbons", options: ["ribbons", "rings", "lattice"] },
+  { id: "ep_005", sceneId: MOCK_IDS.SCENE_WAVE_COMPOSITION, objectId: "obj_wave_001", property: "data.config.palette", label: "Palette", type: "select", defaultValue: "ember", options: ["ember", "tide", "aurora", "dusk", "mono"] },
+  { id: "ep_006", sceneId: MOCK_IDS.SCENE_WAVE_COMPOSITION, objectId: "obj_wave_001", property: "data.config.composition", label: "Composition", type: "select", defaultValue: "thirds", options: ["centered", "thirds", "diagonal"] },
+  { id: "ep_007", sceneId: MOCK_IDS.SCENE_WAVE_COMPOSITION, objectId: "obj_wave_001", property: "data.config.density", label: "Density", type: "number", defaultValue: 22, min: 6, max: 40 },
+  { id: "ep_008", sceneId: MOCK_IDS.SCENE_WAVE_COMPOSITION, objectId: "obj_wave_001", property: "data.config.distortion", label: "Distortion", type: "number", defaultValue: 0.35, min: 0, max: 1 },
+  { id: "ep_009", sceneId: MOCK_IDS.SCENE_WAVE_COMPOSITION, objectId: "obj_wave_001", property: "data.config.direction", label: "Direction", type: "number", defaultValue: -12, min: -90, max: 90 },
+  { id: "ep_010", sceneId: MOCK_IDS.SCENE_WAVE_COMPOSITION, objectId: "obj_wave_001", property: "data.config.speed", label: "Motion Speed", type: "number", defaultValue: 0.4, min: 0, max: 1 },
+  { id: "ep_011", sceneId: MOCK_IDS.SCENE_WAVE_COMPOSITION, objectId: "obj_wave_001", property: "data.config.reactivity", label: "Sound Response", type: "number", defaultValue: 0.7, min: 0, max: 1 },
 ];
 
 // ============================================================
@@ -464,40 +532,14 @@ export const MOCK_EXPERIENCES: Experience[] = [
         transitionType: "fade",
         transitionDuration: 600,
       },
+      { sceneId: MOCK_IDS.SCENE_WAVE_COMPOSITION, order: 2, transitionType: "fade", transitionDuration: 600 },
     ],
     editableParameters: [
-      {
-        id: "ep_001",
-        sceneId: MOCK_IDS.SCENE_WAVEFORM_HERO,
-        objectId: "obj_wf_001",
-        property: "style.fill",
-        label: "Waveform Color",
-        type: "color",
-        defaultValue: "#e8192c",
-      },
-      {
-        id: "ep_002",
-        sceneId: MOCK_IDS.SCENE_WAVEFORM_HERO,
-        objectId: "obj_txt_001",
-        property: "transform.opacity",
-        label: "Title Opacity",
-        type: "number",
-        defaultValue: 1,
-        min: 0,
-        max: 1,
-      },
-      {
-        id: "ep_003",
-        sceneId: MOCK_IDS.SCENE_PARTICLE_BURST,
-        objectId: "obj_pt_001",
-        property: "style.fill",
-        label: "Particle Color",
-        type: "color",
-        defaultValue: "#e8192c",
-      },
+      ...MOONWAVE_V1_PARAMETERS,
+      ...WAVE_COMPOSITION_PARAMETERS,
     ],
     status: "published",
-    currentVersionId: "expv_001",
+    currentVersionId: "expv_002",
     totalPlayCount: 2847,
     createdAt: "2026-09-01T00:00:00Z",
     updatedAt: "2026-10-01T00:00:00Z",
@@ -523,9 +565,35 @@ export const MOCK_EXPERIENCE_VERSIONS: ExperienceVersion[] = [
         { sceneId: MOCK_IDS.SCENE_PARTICLE_BURST, order: 1, transitionType: "fade", transitionDuration: 600 },
       ],
       sceneSchemas: {} as Record<string, SceneSchema>, // populated lazily from MOCK_SCENES
+      // WS-17: frozen explicitly. Before, this version fell back to the experience's live
+      // list, which now also holds the Wave Composition controls of version 2.0.0.
+      editableParameters: MOONWAVE_V1_PARAMETERS,
     },
     rendererVersion: "1.0.0",
     publishedAt: "2026-09-15T00:00:00Z",
+    publishedBy: MOCK_IDS.USER_ARTIST_FREEFALLERS,
+  },
+  {
+    // WS-17: adds the Wave Composition scene. Artworks made on 1.0.0 keep opening on 1.0.0.
+    id: "expv_002",
+    experienceId: MOCK_IDS.EXPERIENCE_MOONWAVE_MAIN,
+    version: "2.0.0",
+    schemaVersions: {
+      [MOCK_IDS.SCENE_WAVEFORM_HERO]: "1.0.0",
+      [MOCK_IDS.SCENE_PARTICLE_BURST]: "1.0.0",
+      [MOCK_IDS.SCENE_WAVE_COMPOSITION]: "1.0.0",
+    },
+    snapshot: {
+      scenes: [
+        { sceneId: MOCK_IDS.SCENE_WAVEFORM_HERO, order: 0, transitionType: "fade", transitionDuration: 800 },
+        { sceneId: MOCK_IDS.SCENE_PARTICLE_BURST, order: 1, transitionType: "fade", transitionDuration: 600 },
+        { sceneId: MOCK_IDS.SCENE_WAVE_COMPOSITION, order: 2, transitionType: "fade", transitionDuration: 600 },
+      ],
+      sceneSchemas: {} as Record<string, SceneSchema>, // populated lazily from MOCK_SCENES
+      editableParameters: [...MOONWAVE_V1_PARAMETERS, ...WAVE_COMPOSITION_PARAMETERS],
+    },
+    rendererVersion: "1.1.0",
+    publishedAt: "2026-12-18T00:00:00Z",
     publishedBy: MOCK_IDS.USER_ARTIST_FREEFALLERS,
   },
 ];

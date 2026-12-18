@@ -11,6 +11,7 @@ import { renderShape } from "./objects/shape";
 import { renderImage } from "./objects/image";
 import { ParticleSystem } from "./objects/particle";
 import { renderWaveform } from "./objects/waveform";
+import { drawWaveField } from "./objects/wave-field";
 import { fitScene } from "./viewport";
 
 // ============================================================
@@ -93,7 +94,7 @@ export class Canvas2DRenderer implements RendererInterface {
       ) as GlobalCompositeOperation;
 
       try {
-        this._renderObject(ctx, obj, currentState, audioFrame, dt, seed);
+        this._renderObject(ctx, obj, currentState, audioFrame, dt, seed, elapsedMs);
       } catch {
         // Silently skip on per-object render errors
       }
@@ -112,6 +113,7 @@ export class Canvas2DRenderer implements RendererInterface {
     audioFrame: RenderParams["audioFrame"],
     dt: number,
     seed: number,
+    elapsedMs: number,
   ): void {
     switch (obj.data.type) {
       case "text":
@@ -150,6 +152,10 @@ export class Canvas2DRenderer implements RendererInterface {
 
       case "object3d":
         // 3D objects are not rendered by Canvas2D — skip silently
+        break;
+
+      case "wave_field":
+        drawWaveField(ctx, obj, audioFrame, elapsedMs);
         break;
     }
   }

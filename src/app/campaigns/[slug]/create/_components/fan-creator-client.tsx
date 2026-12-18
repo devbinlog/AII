@@ -11,6 +11,7 @@ import { SceneRuntime } from "@/lib/engine/runtime/scene-runtime";
 import { SceneCanvas } from "@/components/engine/scene-canvas";
 import { simulateAudioFrame } from "@/lib/engine/audio/mock-frame";
 import { exportToPng } from "@/lib/export/png-export";
+import { withWaveFieldParam } from "@/lib/engine/renderer/objects/wave-field";
 import { ParameterEditor } from "./parameter-editor";
 import type {
   ArtworkPermission,
@@ -135,6 +136,15 @@ function applyParamToSchema(
         cloned.objects[objIndex] = {
           ...obj,
           data: { type: "text", content: value },
+        };
+      }
+      break;
+    default:
+      // WS-17: generative wave composition — only allow-listed config keys, clamped.
+      if (param.property.startsWith("data.config.") && obj.data.type === "wave_field") {
+        cloned.objects[objIndex] = {
+          ...obj,
+          data: { type: "wave_field", config: withWaveFieldParam(obj.data.config, param.property.slice("data.config.".length), value) },
         };
       }
       break;
@@ -350,8 +360,11 @@ export function FanCreatorClient({
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
+  // currentSceneIdx re-arms the timer on a scene switch: a pending update scheduled for the previous
+  // scene must not overwrite the scene just loaded (WS-17: a quick switch right after mount showed
+  // Scene 1 under the Scene 3 controls).
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paramValues, title]);
+  }, [paramValues, title, currentSceneIdx]);
 
   // ── Handlers ─────────────────────────────────────────────────
 
@@ -628,7 +641,7 @@ export function FanCreatorClient({
 
   return (
     <div
-      className="flex flex-col min-h-[calc(100vh-3.5rem)]"
+      className="flex flex-col min-h-[calc(100vh-3.5rem)] md:h-[calc(100vh-3.5rem)]"
       style={{
         backgroundColor: "var(--color-neutral-950)",
         color: "var(--color-neutral-50)",

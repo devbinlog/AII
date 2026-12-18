@@ -100,10 +100,10 @@ Only the **v4 space** uses them. Release and campaign pages, v1–v3 and every o
 - The canvas is now `h-[min(62vh,112vw)]`. On desktop it is still 62vh. On a 390 px phone it is
   437 px instead of 523 px, so the frame is less tall and narrow (aspect 0.89 instead of 0.75).
 
-The items are read through a ref that an effect keeps current, so `home()` has the same
-dependencies as in WS-17. A first version put `scene.placements` into them. The mobile
-Back-restore test failed with that version and passed alone after the change. It still fails
-in some run orders, so the regression is **not resolved** (§12).
+`home()` depends on `scene.camera` and `scene.placements`. Both come from the same resolved
+scene, which is a server prop on public pages and a `useMemo` in the builder preview, so they
+change only when the scene does. A ref-based variant tried during the investigation made no
+difference and was reverted. The camera-restore failure is explained in §12.
 
 One scene data set serves every viewport. There is no separate mobile scene.
 
@@ -219,43 +219,63 @@ cross-page-3d, audio-reactive-3d and visual-ws17, on edge, chrome-stable and mob
   - Campaign CTA (edge) and mobile release-audio brightness: both passed on a rerun without a
     code change. They coincided with a hot reload I triggered during the run, so they are
     recorded as unconfirmed flakes, not as fixed.
-- **Final run, on the final code: 185 passed, 1 failed, 24 skipped** (skips are existing
+- **Final run before the camera fix: 185 passed, 1 failed, 24 skipped** (skips are existing
   project-specific skips).
 
-**Open failure: camera restore after Back (mobile-edge).**
+**Camera restore after Back (mobile-edge): failure and fix.**
 `cross-page-3d.spec.ts:225` › "Profile → Release → Campaign → Space by links; Back restores
-camera and selection; Forward works". The azimuth after Back differs from the stored one by
-0.2375 rad (expected < 0.02).
+camera and selection; Forward works". In the final run it failed with an azimuth difference of
+0.2375 rad (tolerance 0.02).
 
+Reproduction conditions before the fix:
 - Alone, and with the whole `cross-page-3d` spec: PASS.
-- After `spatial-3d` or `builder-3d` in the same run on mobile-edge (also the mobile-only
-  `@spatial` run and the full run): FAIL, the same value every time.
+- After `spatial-3d` or `builder-3d` in the same mobile-edge run: FAIL, the same value every
+  time.
 - After `audio-reactive-3d` or `visual-ws17`: PASS.
-- The same `spatial-3d` + `cross-page-3d` combination against `main` `c95d438`: PASS
-  (one warm run; a first cold run failed on compile delays).
+- `main` with `spatial-3d` + `cross-page-3d`: PASS (one warm run).
 
-So it is treated as a **WS-18 regression, unresolved**, not as an old flake. What the logs
-showed:
+Mechanism, from code and logs:
+1. The camera diagnostic (`data-camera`) is written only inside `useFrame` (`Probe`), that is,
+   only when a frame is rendered.
+2. On the phone, clicking the "Moonwave EP" list button scrolls the canvas off-screen
+   (logged: top −631 px). The IntersectionObserver in `spatial-viewport.tsx` then pauses the
+   canvas (`frameloop "never"`, `data-paused="true"`).
+3. Under reduced motion the focus command sets the camera and stores it at once
+   (sessionStorage held the focus pose), but `invalidate()` renders nothing while paused.
+4. Whether the focus frame renders before the pause lands depends on timing. In one logged run
+   the diagnostic still showed the rotate pose (azimuth 0.3927) while the session held the
+   focus pose (azimuth 0.6302 with the clamped target). The difference, 0.2375 rad, is exactly
+   the failure value.
+5. After Back, the stored focus pose is restored and rendered, so the test compares a
+   correctly restored pose with a stale "before" reading.
 
-- On both branches, focusing the disc scrolls the canvas off-screen, which pauses it
-  (`frameloop never`).
-- The stored pose's target (`[1.15, 0.1, 0.2]`) differs from the clamped live target
-  (`[0, 0.1, 0]`). The 0.2375 rad gap equals the azimuth difference between those two targets.
-- A logging copy of the test with extra waits passed.
+**What restored the camera was correct throughout.** The failure came from a stale diagnostic
+on a paused canvas. Why WS-18's run order makes the race go this way (on `main` it did not, in
+one run) is **not confirmed**. The WS-18 code paths involved (restore, `home()`, the focus
+command, `spatial-viewport`) are unchanged apart from `home()`, which is not used when a pose
+is stored.
 
-Which path makes the difference in the failing order is **not confirmed**. Candidates, none
-verified: the WS-18 `home()`/`framePose` change on the release page's first measured size
-(the initial pose differs slightly from main: 5.20 m vs 5.255 m), heavier first render
-timing, and state left by earlier specs. No speculative fix was applied. One change was made
-during the investigation and kept: placements are read through a ref instead of being a
-`home()` dependency. On its own it did not fix the ordering failure.
+**Fix** (`spatial-canvas.tsx`, `CameraRig`): after an instant (reduced-motion) camera move,
+the camera diagnostic is also written directly, from the pose actually set after the pan clamp.
+A paused canvas therefore reports the real camera. No assertion, tolerance, timeout, wait or
+skip was changed.
+
+Validation after the fix:
+- the test alone: PASS;
+- `spatial-3d` + `cross-page-3d` on mobile-edge: 28/28;
+- `builder-3d` + `cross-page-3d` on mobile-edge: 13/13;
+- camera unit tests (camera-flight, glb-and-camera, stage): 26/26;
+- `tsc`, ESLint and `next build` all clean.
+
+The full `@spatial` suite was not rerun after the fix.
 
 No assertion was removed or weakened, and no test was skipped.
 
 ## 13. Not verified / risks / technical debt
 
-- **Camera restore after Back on mobile-edge (§12): unresolved WS-18 regression.** It blocks
-  main integration.
+- **Camera restore after Back on mobile-edge (§12):** fixed and validated on the failing
+  combinations. The full `@spatial` suite was not rerun afterwards. Why the run order affected
+  the timing is not confirmed.
 - **Real devices:** none. Every "mobile" number is emulation.
 - **Bloom and real postprocessing:** not available without a new package.
 - **Spot lights:** they aim at the origin (no `target` in the schema), so a rim spot is

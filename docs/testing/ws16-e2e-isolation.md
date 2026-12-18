@@ -164,10 +164,19 @@ Final source HEAD de2610c (2026-12-18, risk-based policy: one full run, targeted
 | Rerun: directly connected `@stage` area | 61 passed / 0 failed / 26 skipped, 4.1 min |
 | Vitest / TypeScript / ESLint | 574 passed / pass / 0 errors, 36 warnings (no source change since) |
 | Production build | passes |
-| npm audit | 1 low (minimatch), 1 moderate (semver), 1 critical (vite 7.3.7, dev-server RCE advisory GHSA-p4f5-76q4-ffq7): all transitive dev dependencies, lockfile identical to main 9297650 → pre-existing, follow-up |
+| npm audit (at de2610c) | 1 low (minimatch), 1 moderate (semver), 1 critical (vite 7.3.7): lockfile identical to main 9297650 → pre-existing; patched in §16 |
 
-Compared with main (774 tests, 662 passed / 112 skipped): +33 tests, 32 fewer skips (the former
-shared-state skips now run in every project).
+The full-run failure is kept as recorded: the run counts 1 failure. Follow-up investigation:
+the page snapshot shows the save request still in flight ("Saving…", button disabled) with no
+error message or failed response, while the machine ran two 3D projects at ~95 % CPU. The test
+passed alone (22 s) and in the `@stage` area run, and again in the post-patch stage run (§16).
+No test, assertion or timeout was changed. Verdict: load-dependent timing, not an app defect;
+not repeated further because it did not recur.
+
+Test independence, compared with main (774 tests, 662 passed / 112 skipped, 13.6–13.9 min):
+807 tests (+33), 80 skipped (−32): the former shared-state skips now run in every project; the
+full run took 20.2 min (more tests, CPU-bound — see §11); every run reported 0 shared-store
+accesses and 0 rejected namespace headers.
 
 ## 14. Remaining risks
 
@@ -180,8 +189,10 @@ shared-state skips now run in every project).
 - Firefox/WebKit still not run on this machine.
 - Stage save under full-run CPU load can exceed the default 5 s expect timeout (seen once in
   test E; passes alone and in the stage area run). Watch for recurrence before changing it.
-- npm audit: vite 7.3.7 (critical, dev only, via @vitejs/plugin-react/vitest), semver, minimatch
-  — fix in a separate lockfile bump, also on main.
+- Security: npm audit is clean after §16, but main 9297650 still carries the vulnerable
+  versions until this branch (or the lockfile commit alone) is merged. Advisories keep
+  arriving: rerun `npm audit` before each integration. Other worktrees (WS-10 and older) were
+  not patched.
 
 ## 15. Developer commands
 
@@ -196,3 +207,51 @@ shared-state skips now run in every project).
 
 A plain `npm run dev` server (no namespace switch) is refused by globalSetup with a message:
 stop it or use `npm run dev:e2e`.
+
+## 16. Development dependency patch (security gate)
+
+Minimal patch bumps inside the current majors; no `npm audit fix --force`, no `package.json`
+change, no major upgrade. Only `version` / `resolved` / `integrity` of six lockfile entries
+changed (18 lines); the new versions declare the same dependencies and engines, the 52
+platform `libc` fields are intact, and `npm ci` installs the lock unchanged.
+
+| Package (lock path) | Pulled in by | Before | After | Advisory |
+|---|---|---|---|---|
+| `vite` | `vitest`, `@vitejs/plugin-react` (dev) | 7.3.7 | 7.3.8 | GHSA-p4f5-76q4-ffq7 / CVE-2026-140097, critical: network-exposed dev server RCE (<7.3.8) |
+| `semver` (root) | Babel / ESLint plugin chain (dev) | 6.3.1 | 6.3.2 | GHSA-rfgr-cjwv-66j6, moderate: ReDoS in range parsing |
+| `…/typescript-estree/node_modules/semver` | typescript-eslint (dev) | 7.8.5 | 7.8.6 | same |
+| `…/is-bun-module/node_modules/semver` | eslint-import-resolver-typescript (dev) | 7.8.5 | 7.8.6 | same |
+| `…/sharp/node_modules/semver` | `sharp` (Next image; not dev) | 7.8.5 | 7.8.6 | same |
+| `…/typescript-estree/node_modules/minimatch` | typescript-eslint (dev) | 11.0.9 | 11.0.10 | GHSA-3924-r96c-gp9w, low |
+
+Exposure before the patch was small: the app is served by Next/Turbopack, not a Vite dev
+server; Vite runs only inside Vitest. The patch removes it anyway.
+
+Validation after the patch (targeted; the full 807-test run was not repeated because only test
+tooling and lint dependencies changed, and no app source):
+
+| Check | Result |
+|---|---|
+| npm audit | 0 vulnerabilities |
+| Vitest (Vite is its engine, so all of it) | 46 files, 574 passed |
+| TypeScript / ESLint | pass / 0 errors, 36 warnings (unchanged) |
+| Production build | passes |
+| Playwright smoke | 25 passed / 1 skipped, 1.1 min |
+| Playwright `@stage` feature | 61 passed / 0 failed / 26 skipped, 4.0 min (includes test E) |
+
+## 17. Risk-based testing policy
+
+Applies to every WS and to main-integration decisions:
+
+1. Decide the impact scope from the changed files and their dependency graph.
+2. Run the related unit / contract / feature E2E first.
+3. No full E2E for docs-only or simple UI changes.
+4. Consider a full regression only when shared runtime, auth, visibility or data contracts change.
+5. A main merge does not mechanically require a full E2E.
+6. When a full E2E is needed, run it once.
+7. After the last source change, judge from the change scope whether earlier passing runs remain valid.
+8. On failure, rerun that test and its directly connected regression tests first.
+9. Repeat runs only for a real flaky or nondeterministic failure.
+10. Keep passing logs in files; print summaries.
+11. Never weaken assertions, delete tests or skip without approval to make a run pass.
+12. Final reports list what ran, what was skipped, why, and the remaining risks.

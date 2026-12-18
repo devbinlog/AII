@@ -73,7 +73,7 @@ export function Immersive3DSpace({
           maxDpr={2}
           lazy={false}
           audio={sound.input}
-          className="h-[62vh] min-h-[360px] w-full border border-[var(--color-border)] bg-[#07090d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-fg)]"
+          className="h-[min(62vh,112vw)] min-h-[360px] w-full border border-[var(--color-border)] bg-[#07090d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-fg)]"
           fallback={
             <div>
               <p className="font-medium text-[#f5f5f0]">The 3D space can&apos;t be shown in this browser.</p>

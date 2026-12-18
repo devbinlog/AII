@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, addAfterEffect, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { OrbitControls, PerformanceMonitor } from "@react-three/drei";
 import { type Group, Vector3 } from "three";
-import { clampPanTarget, dolly, easeInOutCubic, fitToAspect, flightDuration, focusPose, initialPose, interpolatePose, orbit, roundVec, type CameraPose } from "@/lib/spatial/camera";
+import { clampPanTarget, dolly, easeInOutCubic, flightDuration, framePose, focusPose, initialPose, interpolatePose, orbit, roundVec, type CameraPose } from "@/lib/spatial/camera";
 import type { ResolvedPlacement, ResolvedScene } from "@/lib/spatial/resolve";
 import type { AnimationKind, Vec3 } from "@/lib/spatial/types";
 import { createAudioReactor, type AudioReactor, type PlacementAudioEffect } from "@/lib/spatial/audio-runtime";
@@ -228,9 +228,19 @@ function CameraRig({
   const beforeFocus = useRef<CameraPose | null>(null);
   const key = sceneKey(scene);
   /** The scene's initial pose, backed off for narrow viewports (used on first view and Reset). */
+  // Read through a ref: the restore effect below depends on home(), and must not re-run (and
+  // re-apply a stored pose) just because the placements array was rebuilt.
+  const placementsRef = useRef(scene.placements);
+  useEffect(() => {
+    placementsRef.current = scene.placements;
+  }, [scene.placements]);
   const home = useCallback(() => {
     const { width, height } = get().size;
-    return fitToAspect(initialPose(scene.camera), width / Math.max(1, height), REF_ASPECT, scene.camera.maxDistance);
+    // WS-18: narrow viewports frame the selectable content (see framePose) instead of a fixed back-off.
+    const items = placementsRef.current
+      .filter((p) => p.selectable)
+      .map((p) => ({ center: [p.position[0], p.position[1] + (p.kind === "campaign" ? 1.15 * p.scale : 0), p.position[2]] as Vec3, radius: p.radius }));
+    return framePose(initialPose(scene.camera), width / Math.max(1, height), REF_ASPECT, scene.camera, items);
   }, [get, scene.camera]);
 
   const current = (): CameraPose => ({
@@ -490,7 +500,7 @@ export function SpatialCanvas(props: SpatialCanvasProps) {
     >
       <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(maxDpr)} />
       {audio && (reactor.reactive || bandReader) && <AudioDriver reactor={reactor} audio={audio} reducedMotion={reducedMotion} diagnostics={diagnostics} live={live} />}
-      <SceneBackdrop environment={scene.environment} lighting={scene.lighting} {...(scene.audio?.lighting ? { lightGain } : {})} />
+      <SceneBackdrop environment={scene.environment} lighting={scene.lighting} quality={quality} {...(scene.audio?.lighting ? { lightGain } : {})} />
       <SpatialLiveContext.Provider value={live}>
       {scene.placements.map((p) => (
         <SpatialObject

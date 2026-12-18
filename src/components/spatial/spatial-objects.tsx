@@ -4,26 +4,23 @@
 // Every generator builds its own geometry/materials per mount (R3F disposes them on
 // unmount), so two views of the same asset never share a mutable material.
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { DoubleSide, Mesh, MeshStandardMaterial, type Group, type Object3D } from "three";
 import type { ProceduralGenerator } from "@/lib/spatial/types";
 import type { ResolvedMaterial, ResolvedSource } from "@/lib/spatial/resolve";
-import type { PlacementAudioEffect } from "@/lib/spatial/audio-runtime";
 import { loadTrustedGlb } from "./gltf-loader";
+import { AudioEffectContext } from "./spatial-live";
+import { SoundRibbon } from "./spatial-ribbon";
 
-interface GenProps {
+export { AudioEffectContext };
+
+export interface GenProps {
   material: ResolvedMaterial;
   /** Extra emissive intensity for hover/selection feedback. */
   boost: number;
   params: Record<string, number>;
 }
-
-/**
- * WS-15: the transient audio offsets of the placement being drawn (null = no sound mapping,
- * and always null in the Studio builder's editing canvas). Read inside useFrame only.
- */
-export const AudioEffectContext = createContext<PlacementAudioEffect | null>(null);
 
 /**
  * Adds the audio emissive offset on top of the declared intensity, per frame, on THIS
@@ -193,6 +190,7 @@ const GENERATORS: Record<ProceduralGenerator, (p: GenProps) => React.ReactElemen
   box: Box,
   torus: Torus,
   cylinder: Cylinder,
+  "sound-ribbon": SoundRibbon,
 };
 
 export function ProceduralObject({ generator, ...rest }: GenProps & { generator: ProceduralGenerator }) {

@@ -15,6 +15,18 @@ const btn =
 
 const KIND_DOT: Record<ResolvedPlacement["kind"], string> = { artist: "#e8192c", release: "#f5f5f0", campaign: "#38d9f2", object: "#a7a5a0" };
 
+/** WS-17: the space as a story. Each chip jumps to the first object of its chapter. */
+const CHAPTERS: { kind: ResolvedPlacement["kind"]; label: string }[] = [
+  { kind: "artist", label: "Identity" },
+  { kind: "release", label: "Releases" },
+  { kind: "campaign", label: "Campaign" },
+];
+
+/** The fan-creation step of a campaign: its creator page (an internal route, built from the resolved link). */
+function createHref(p: ResolvedPlacement): string | null {
+  return p.kind === "campaign" && p.link && /^\/campaigns\/[A-Za-z0-9_%-]+$/.test(p.link.href) ? `${p.link.href}/create` : null;
+}
+
 export function Immersive3DSpace({
   scene,
   artistName,
@@ -69,6 +81,25 @@ export function Immersive3DSpace({
             </div>
           }
         >
+          <nav aria-label="Story of this space" className="absolute left-2 top-2 flex flex-wrap gap-1" data-testid="space-chapters">
+            {CHAPTERS.filter((ch) => c.journey.some((p) => p.kind === ch.kind)).map((ch, i) => {
+              const first = c.journey.find((p) => p.kind === ch.kind)!;
+              const active = c.selected?.kind === ch.kind;
+              return (
+                <button
+                  key={ch.kind}
+                  type="button"
+                  onClick={() => c.select(first.placementId)}
+                  aria-pressed={active}
+                  className={`inline-flex h-8 items-center gap-1.5 border px-2.5 text-[11px] font-mono uppercase tracking-widest backdrop-blur-sm transition-colors ${active ? "border-[#f5f5f0] bg-[rgba(245,245,240,0.14)] text-[#f5f5f0]" : "border-[rgba(245,245,240,0.22)] bg-[rgba(5,7,11,0.55)] text-[rgba(245,245,240,0.72)] hover:border-[rgba(245,245,240,0.6)]"}`}
+                >
+                  <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: KIND_DOT[ch.kind] }} />
+                  <span aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
+                  {ch.label}
+                </button>
+              );
+            })}
+          </nav>
           <p className="pointer-events-none absolute bottom-2 left-2 right-2 text-[11px] text-[rgba(245,245,240,0.62)]">
             Drag to orbit · right-drag or two fingers to pan · scroll or pinch to zoom · tap an object, tap again to open
           </p>
@@ -81,11 +112,23 @@ export function Immersive3DSpace({
                 <p className="text-xs font-mono uppercase tracking-widest text-[var(--color-fg-muted)]">{info.info.eyebrow}</p>
                 <h2 className="mt-1 text-lg font-semibold">{info.info.title}</h2>
                 {info.info.body && <p className="mt-1 text-sm text-[var(--color-fg-muted)]">{info.info.body}</p>}
-                {info.link && info.kind !== "artist" && (
-                  <Link href={info.link.href} className="mt-3 inline-flex h-10 items-center border border-[var(--color-fg)] px-3 text-sm font-semibold hover:bg-[var(--color-fg)] hover:text-[var(--color-bg)]">
-                    {info.kind === "release" ? "Open release →" : "Open campaign →"}
-                  </Link>
-                )}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {info.link && info.kind !== "artist" && (
+                    <Link href={info.link.href} className="inline-flex h-10 items-center border border-[var(--color-fg)] px-3 text-sm font-semibold hover:bg-[var(--color-fg)] hover:text-[var(--color-bg)]">
+                      {info.kind === "release" ? "Open release →" : "Open campaign →"}
+                    </Link>
+                  )}
+                  {createHref(info) && (
+                    <Link href={createHref(info)!} className="inline-flex h-10 items-center border border-[var(--color-border-strong)] px-3 text-sm hover:border-[var(--color-fg)]">
+                      Create your artwork
+                    </Link>
+                  )}
+                  {c.selectedId && (
+                    <button type="button" onClick={c.leave} className="inline-flex h-10 items-center px-2 text-sm text-[var(--color-fg-muted)] underline underline-offset-4 hover:text-[var(--color-fg)]">
+                      Back to overview
+                    </button>
+                  )}
+                </div>
               </>
             ) : (
               <p className="text-sm text-[var(--color-fg-muted)]">Select an object in the space or from the list below.</p>
@@ -129,7 +172,7 @@ export function Immersive3DSpace({
             <ul className="mt-2 list-disc space-y-1 pl-5 text-[var(--color-fg-muted)]">
               <li>Mouse: drag to orbit, right-drag to pan, scroll to zoom.</li>
               <li>Touch: one finger orbits, two fingers pan and pinch to zoom.</li>
-              <li>Keyboard: focus the 3D view, arrows rotate, + and − zoom, R resets, Esc clears the selection.</li>
+              <li>Keyboard: focus the 3D view, arrows rotate, + and − zoom, ] and [ step through the space, R resets, Esc returns to the overview.</li>
               <li>Tap an object to focus it; tap it again to open its release or campaign.</li>
             </ul>
           </details>

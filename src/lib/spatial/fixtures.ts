@@ -25,6 +25,7 @@ export const SPATIAL_IDS = {
   ASSET_PORTAL: "ast3d_ff_portal",
   ASSET_PEDESTAL: "ast3d_ff_pedestal",
   ASSET_PRISM: "ast3d_ff_prism",
+  ASSET_RIBBON: "ast3d_ff_ribbon",
   SCENE_PROFILE: "scn3d_ff_profile",
   SCENE_SPACE: "scn3d_ff_space",
   SCENE_RELEASE_MOONWAVE: "scn3d_ff_rel_moonwave",
@@ -82,6 +83,22 @@ export const SPATIAL_ASSET_FIXTURES: Asset3D[] = [
     source: { kind: "gltf", assetKey: "aii-prism", fallback: "crystal" },
     material: { color: "#d1dbf2", emissive: "brand:primary", emissiveIntensity: 0.15, metalness: 0.55, roughness: 0.22 },
     bounds: { radius: 0.8 },
+    version: 1,
+  },
+  {
+    // WS-17: generative, audio-reactive ribbon (bounded numeric params, no external asset).
+    assetId: SPATIAL_IDS.ASSET_RIBBON,
+    artistId: ARTIST,
+    assetType: "generative",
+    name: "Sound Ribbon",
+    source: {
+      kind: "procedural",
+      generator: "sound-ribbon",
+      params: { knotP: 2, knotQ: 3, radius: 2.05, height: 0.42, width: 0.26, twist: 3, form: 1, rhythm: 1, detail: 1, speed: 1 },
+    },
+    material: { color: "#efe9e1", emissive: "brand:primary", emissiveIntensity: 0.18, metalness: 0.35, roughness: 0.32 },
+    bounds: { radius: 2.5 },
+    metadata: { motif: "Make Your Sound Visible" },
     version: 1,
   },
 ];
@@ -455,5 +472,65 @@ export const SPATIAL_SCENE_SOUND_VERSIONS: Scene3D[] = [
   ),
 ];
 
+// ── WS-17: version 3 of the space — cinematic composition ──────
+//
+// Same content, ids, interactions and sound mappings as version 2; what changes is the
+// direction: a hero (identity sculpture inside a sound ribbon) with releases set back into
+// depth on either side, the campaign and prism in the foreground, a lower and closer
+// opening shot, and key / rim / fill / top lighting instead of an evenly lit room.
+// Versions 1 and 2 above are not modified.
+
+function cinematicSpace(): Scene3D {
+  const base = SPATIAL_SCENE_SOUND_VERSIONS.find((s) => s.sceneId === SPATIAL_IDS.SCENE_SPACE)!;
+  const next = structuredClone(base);
+  next.version = base.version + 1;
+  next.environment = { background: "#05070b", fog: { near: 11, far: 30 }, floor: "gallery" };
+  next.camera = { ...next.camera, position: [0, 2.6, 8.2], target: [0, 1.45, -0.6], fov: 46, minDistance: 3, maxDistance: 18 };
+  next.lighting = {
+    ambient: 0.2,
+    lights: [
+      // Rim: behind the hero in the brand colour (separates it from the dark room).
+      { kind: "spot", position: [0, 5, -5.5], color: "brand:primary", intensity: 48 },
+      // Key: warm, high and to the right.
+      { kind: "directional", position: [5, 9, 7], color: "#fff4e8", intensity: 1.7 },
+      // Fill: cool and low from the left, so shadows keep detail.
+      { kind: "point", position: [-6, 3, 5], color: "#5a78ff", intensity: 9 },
+      // Top light on the hero.
+      { kind: "spot", position: [0, 8, 1], color: "#ffffff", intensity: 34 },
+    ],
+  };
+  const at: Record<string, { position: [number, number, number]; rotation?: [number, number, number]; scale?: number }> = {
+    plc_space_identity: { position: [0, 2.2, -1.2], scale: 1.05 },
+    plc_space_identity_base: { position: [0, 0, -1.2] },
+    plc_space_release_1: { position: [-3.8, 1.6, -2.6], rotation: [0, 0.75, 0] },
+    plc_space_release_2: { position: [3.8, 1.45, -2.2], rotation: [0, -0.75, 0] },
+    plc_space_campaign: { position: [3.4, 0, 2.5], rotation: [0, -0.65, 0] },
+    plc_space_prism: { position: [-3.4, 1.15, 2.6] },
+  };
+  for (const p of next.placements) {
+    const a = at[p.placementId];
+    if (!a) continue;
+    p.position = a.position;
+    if (a.rotation) p.rotation = a.rotation;
+    if (a.scale !== undefined) p.scale = a.scale;
+  }
+  // Decorative (no content, no interactions): rendered, never selectable, not in the object list.
+  // Appended last so existing placement order (and anything indexed by it) is unchanged.
+  next.placements.push({
+    placementId: "plc_space_ribbon",
+    assetId: SPATIAL_IDS.ASSET_RIBBON,
+    position: [0, 2.2, -1.2],
+    rotation: [0.18, 0, -0.08],
+    scale: 1,
+    visible: true,
+    label: "Sound Ribbon",
+    idle: { animation: "spin", speed: 0.12 },
+    interactionIds: [],
+  });
+  return next;
+}
+
+export const SPATIAL_SCENE_CINEMATIC_VERSIONS: Scene3D[] = [cinematicSpace()];
+
 /** Every published scene version the mock repository serves (the newest per scene wins). */
-export const SPATIAL_PUBLISHED_SCENES: readonly Scene3D[] = [...SPATIAL_SCENE_FIXTURES, ...SPATIAL_SCENE_SOUND_VERSIONS];
+export const SPATIAL_PUBLISHED_SCENES: readonly Scene3D[] = [...SPATIAL_SCENE_FIXTURES, ...SPATIAL_SCENE_SOUND_VERSIONS, ...SPATIAL_SCENE_CINEMATIC_VERSIONS];

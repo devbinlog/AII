@@ -14,13 +14,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, addAfterEffect, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { OrbitControls, PerformanceMonitor } from "@react-three/drei";
 import { type Group, Vector3 } from "three";
-import { clampPanTarget, dolly, fitToAspect, focusPose, initialPose, orbit, roundVec, type CameraPose } from "@/lib/spatial/camera";
+import { clampPanTarget, dolly, easeInOutCubic, fitToAspect, flightDuration, focusPose, initialPose, interpolatePose, orbit, roundVec, type CameraPose } from "@/lib/spatial/camera";
 import type { ResolvedPlacement, ResolvedScene } from "@/lib/spatial/resolve";
 import type { AnimationKind, Vec3 } from "@/lib/spatial/types";
 import { createAudioReactor, type AudioReactor, type PlacementAudioEffect } from "@/lib/spatial/audio-runtime";
 import { SILENT_FEATURES } from "@/lib/audio/features";
 import type { AudioFeatureSource } from "@/lib/audio/engine";
 import { AudioEffectContext, GltfObject, ProceduralObject, type GltfStatus } from "./spatial-objects";
+import { SpatialLiveContext, publishLevels, type SpatialLive } from "./spatial-live";
 import { spatialKeys, spatialSession } from "./spatial-session";
 import { SceneBackdrop, type LightGain } from "./spatial-scene-parts";
 
@@ -28,7 +29,9 @@ export type CameraCommand =
   | { kind: "reset"; nonce: number }
   | { kind: "focus"; placementId: string; nonce: number }
   | { kind: "orbit"; dAzimuth: number; dPolar: number; nonce: number }
-  | { kind: "dolly"; factor: number; nonce: number };
+  | { kind: "dolly"; factor: number; nonce: number }
+  /** WS-17: leave a focused object — fly back to the view the focus started from (if the viewer has not moved since). */
+  | { kind: "unfocus"; nonce: number };
 
 export interface AnimationTrigger {
   animation: AnimationKind;
@@ -71,8 +74,8 @@ interface ControlsLike {
   target: Vector3;
   enabled: boolean;
   update: () => void;
-  addEventListener: (type: "change" | "end", fn: () => void) => void;
-  removeEventListener: (type: "change" | "end", fn: () => void) => void;
+  addEventListener: (type: "change" | "end" | "start", fn: () => void) => void;
+  removeEventListener: (type: "change" | "end" | "start", fn: () => void) => void;
 }
 
 /** Aspect ratio the scene compositions are framed for; narrower viewports back the camera off. */
@@ -219,7 +222,10 @@ function CameraRig({
   const get = useThree((s) => s.get);
   const invalidate = useThree((s) => s.invalidate);
   const controls = useThree((s) => s.controls) as unknown as ControlsLike | null;
-  const goal = useRef<CameraPose | null>(null);
+  /** WS-17: the running eased flight (interrupted by any direct camera input). */
+  const flight = useRef<{ from: CameraPose; to: CameraPose; start: number; duration: number; persist: boolean } | null>(null);
+  /** The view a focus flight started from, kept until the viewer moves the camera themselves. */
+  const beforeFocus = useRef<CameraPose | null>(null);
   const key = sceneKey(scene);
   /** The scene's initial pose, backed off for narrow viewports (used on first view and Reset). */
   const home = useCallback(() => {
@@ -253,11 +259,19 @@ function CameraRig({
       if (c[0] !== t.x || c[1] !== t.y || c[2] !== t.z) t.set(...c);
     };
     const onEnd = () => spatialSession.setCamera(key, { position: roundVec([camera.position.x, camera.position.y, camera.position.z]), target: roundVec([controls.target.x, controls.target.y, controls.target.z]) });
+    // Direct input (drag, wheel, pinch) takes over at once: the running flight stops where
+    // it is, and "back to the previous view" is forgotten because the viewer chose a new one.
+    const onStart = () => {
+      flight.current = null;
+      beforeFocus.current = null;
+    };
     controls.addEventListener("change", onChange);
     controls.addEventListener("end", onEnd);
+    controls.addEventListener("start", onStart);
     return () => {
       controls.removeEventListener("change", onChange);
       controls.removeEventListener("end", onEnd);
+      controls.removeEventListener("start", onStart);
     };
   }, [controls, camera, get, home, key, scene.camera, gestureMode, invalidate]);
 
@@ -268,42 +282,50 @@ function CameraRig({
     if (command.kind === "reset") {
       next = home();
       spatialSession.clearCamera(key);
+      beforeFocus.current = null;
     } else if (command.kind === "focus") {
       const p = scene.placements.find((x) => x.placementId === command.placementId);
       if (p) {
         const center: Vec3 = [p.position[0], p.position[1] + (p.kind === "campaign" ? 1.15 * p.scale : 0), p.position[2]];
         next = focusPose(now, center, p.radius, scene.camera);
         next = { ...next, target: clampPanTarget(next.target, { target: scene.camera.target, panRadius: Math.max(scene.camera.panRadius, 6) }) };
+        // Chained focus moves keep the ORIGINAL overview as the way back.
+        beforeFocus.current ??= now;
       }
+    } else if (command.kind === "unfocus") {
+      next = beforeFocus.current;
+      beforeFocus.current = null;
     } else if (command.kind === "orbit") next = orbit(now, scene.camera, command.dAzimuth, command.dPolar);
     else if (command.kind === "dolly") next = dolly(now, scene.camera, command.factor);
     if (!next) return;
-    goal.current = next;
-    if (reducedMotion || command.kind === "orbit" || command.kind === "dolly") {
+    const persist = command.kind !== "reset";
+    if (reducedMotion) {
+      // Reduced motion: no camera animation — the view changes in one step.
+      flight.current = null;
       camera.position.set(...next.position);
       controls.target.set(...next.target);
       controls.update();
-      goal.current = null;
-      if (command.kind !== "reset") spatialSession.setCamera(key, { position: roundVec(next.position), target: roundVec(next.target) });
+      if (persist) spatialSession.setCamera(key, { position: roundVec(next.position), target: roundVec(next.target) });
+    } else {
+      // A new command starts from wherever the camera is now (including mid-flight).
+      const quick = command.kind === "orbit" || command.kind === "dolly";
+      flight.current = { from: now, to: next, start: performance.now(), duration: flightDuration(now, next, quick) * 1000, persist };
     }
     invalidate();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a command runs once per nonce
   }, [command, controls]);
 
-  useFrame((_, delta) => {
-    const g = goal.current;
-    if (!g || !controls) return;
-    const k = 1 - Math.pow(0.0008, Math.min(delta, 0.1));
-    const gp = new Vector3(...g.position);
-    const gt = new Vector3(...g.target);
-    camera.position.lerp(gp, k);
-    controls.target.lerp(gt, k);
+  useFrame(() => {
+    const f = flight.current;
+    if (!f || !controls) return;
+    const p = Math.min(1, (performance.now() - f.start) / Math.max(1, f.duration));
+    const pose = interpolatePose(f.from, f.to, easeInOutCubic(p));
+    camera.position.set(...pose.position);
+    controls.target.set(...pose.target);
     controls.update();
-    if (camera.position.distanceTo(gp) < 0.005 && controls.target.distanceTo(gt) < 0.005) {
-      camera.position.copy(gp);
-      controls.target.copy(gt);
-      controls.update();
-      goal.current = null;
+    if (p >= 1) {
+      flight.current = null;
+      if (f.persist) spatialSession.setCamera(key, { position: roundVec(f.to.position), target: roundVec(f.to.target) });
     } else invalidate();
   });
   return null;
@@ -389,17 +411,23 @@ function AudioDriver({
   audio,
   reducedMotion,
   diagnostics,
+  live,
 }: {
   reactor: AudioReactor;
   audio: SpatialAudioInput;
   reducedMotion: boolean;
   diagnostics: SpatialCanvasProps["diagnostics"];
+  /** WS-17: band levels published to generators that read the bands themselves (sound-ribbon). */
+  live: SpatialLive;
 }) {
   const invalidate = useThree((s) => s.invalidate);
   const resting = useRef(true);
   useEffect(() => invalidate(), [audio.active, invalidate]);
   useFrame((_, delta) => {
     const f = audio.active ? audio.source.read(performance.now()) : SILENT_FEATURES;
+    // Same source and the same viewer strength as the mappings; the generator smooths itself.
+    const k = audio.active ? Math.min(1, Math.max(0, Number.isFinite(audio.intensity) ? audio.intensity : 1)) : 0;
+    publishLevels(live, f, k);
     const moving = reactor.step(f, delta, { reducedMotion, intensity: audio.intensity });
     if (!audio.active && moving) invalidate();
     if (moving || audio.active || !resting.current) {
@@ -436,8 +464,13 @@ export function SpatialCanvas(props: SpatialCanvasProps) {
   const reactor = useMemo(() => createAudioReactor({ placements: scene.placements, lighting: scene.audio?.lighting ?? null }), [scene]);
   const lightGain = useCallback<LightGain>(() => reactor.light, [reactor]);
   const audio = props.audio ?? null;
-  const reacting = !!audio?.active && reactor.reactive;
+  // WS-17: generators that read the bands directly make a scene sound-reactive on their own.
+  const bandReader = scene.placements.some((p) => p.source.kind === "procedural" && p.source.generator === "sound-ribbon");
+  const reacting = !!audio?.active && (reactor.reactive || bandReader);
   const frameloop = paused ? "never" : (idle && !reducedMotion) || reacting ? "always" : "demand";
+  // Phones and tablets get the lighter ribbon mesh (fewer samples; same shape).
+  const [quality] = useState<"high" | "low">(() => (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? "low" : "high"));
+  const live = useMemo<SpatialLive>(() => ({ levels: { bass: 0, mid: 0, treble: 0 }, reducedMotion, quality, diagnostics }), [reducedMotion, quality, diagnostics]);
   // Initial pose is read once per mount; later changes go through CameraRig, never props.
   const [start] = useState<CameraPose>(() => spatialSession.getCamera(sceneKey(scene)) ?? initialPose(scene.camera));
 
@@ -456,8 +489,9 @@ export function SpatialCanvas(props: SpatialCanvasProps) {
       data-testid="spatial-canvas"
     >
       <PerformanceMonitor onDecline={() => setDpr(1)} onIncline={() => setDpr(maxDpr)} />
-      {audio && reactor.reactive && <AudioDriver reactor={reactor} audio={audio} reducedMotion={reducedMotion} diagnostics={diagnostics} />}
+      {audio && (reactor.reactive || bandReader) && <AudioDriver reactor={reactor} audio={audio} reducedMotion={reducedMotion} diagnostics={diagnostics} live={live} />}
       <SceneBackdrop environment={scene.environment} lighting={scene.lighting} {...(scene.audio?.lighting ? { lightGain } : {})} />
+      <SpatialLiveContext.Provider value={live}>
       {scene.placements.map((p) => (
         <SpatialObject
           key={p.placementId}
@@ -472,6 +506,7 @@ export function SpatialCanvas(props: SpatialCanvasProps) {
           {...(props.onGltfStatus ? { onGltfStatus: props.onGltfStatus } : {})}
         />
       ))}
+      </SpatialLiveContext.Provider>
       <OrbitControls
         makeDefault
         target={start.target}

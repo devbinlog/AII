@@ -33,6 +33,9 @@ export const PROCEDURAL_GENERATORS = [
   "box",
   "torus",
   "cylinder",
+  // WS-17 (additive, schema stays v1): audio-reactive ribbon sculpture. Its shape and band
+  // response are bounded numeric params (src/lib/spatial/ribbon.ts); nothing is executable.
+  "sound-ribbon",
 ] as const;
 export type ProceduralGenerator = (typeof PROCEDURAL_GENERATORS)[number];
 

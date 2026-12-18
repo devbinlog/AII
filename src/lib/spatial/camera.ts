@@ -83,3 +83,48 @@ export function fitToAspect(pose: CameraPose, aspect: number, refAspect: number,
 export function initialPose(camera: Pick<Scene3DCamera, "position" | "target">): CameraPose {
   return { position: [...camera.position] as Vec3, target: [...camera.target] as Vec3 };
 }
+
+// ── WS-17 camera flights ───────────────────────────────────────
+
+export const easeInOutCubic = (t: number): number => {
+  const x = Math.min(1, Math.max(0, Number.isFinite(t) ? t : 1));
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+};
+
+/** Shortest signed angle from a to b (radians, −π..π). */
+function angleDelta(a: number, b: number): number {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+/**
+ * The pose at progress `k` (0..1, already eased) of a flight from `a` to `b`. The target
+ * moves in a straight line; the camera keeps orbiting around the moving target (radius,
+ * azimuth along the shorter arc, and polar angle interpolated), so a focus move swings
+ * around the scene like a dolly-and-orbit instead of cutting through it. k = 1 is exactly `b`.
+ */
+export function interpolatePose(a: CameraPose, b: CameraPose, k: number): CameraPose {
+  if (!(k < 1)) return { position: [...b.position] as Vec3, target: [...b.target] as Vec3 };
+  const t = Math.max(0, k);
+  const target: Vec3 = [a.target[0] + (b.target[0] - a.target[0]) * t, a.target[1] + (b.target[1] - a.target[1]) * t, a.target[2] + (b.target[2] - a.target[2]) * t];
+  const sa = toSpherical(a);
+  const sb = toSpherical(b);
+  const radius = sa.radius + (sb.radius - sa.radius) * t;
+  const azimuth = sa.azimuth + angleDelta(sa.azimuth, sb.azimuth) * t;
+  const polar = sa.polar + (sb.polar - sa.polar) * t;
+  return { position: fromSpherical(target, radius, azimuth, polar), target };
+}
+
+/**
+ * Flight length in seconds: longer for bigger moves, bounded so it never feels sluggish.
+ * Short nudges (keyboard/button orbit and zoom) use `quick`.
+ */
+export function flightDuration(a: CameraPose, b: CameraPose, quick = false): number {
+  const sa = toSpherical(a);
+  const sb = toSpherical(b);
+  const travel = len(sub(a.target, b.target)) + Math.abs(sa.radius - sb.radius) * 0.6 + Math.abs(angleDelta(sa.azimuth, sb.azimuth)) * 1.5;
+  const d = Number.isFinite(travel) ? travel : 0;
+  return quick ? Math.min(0.45, 0.22 + d * 0.05) : Math.min(1.5, Math.max(0.65, 0.55 + d * 0.11));
+}

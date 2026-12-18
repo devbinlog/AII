@@ -180,7 +180,8 @@ test.describe("3D builder", { tag: ["@spatial", "@builder", "@studio"] }, () => 
     await expect(page.getByTestId("save-indicator")).toContainText("Not saved yet");
     await expect(page.getByRole("button", { name: "Create draft" })).toBeEnabled();
     const options = page.getByRole("listbox", { name: "Objects in the scene" }).getByRole("option");
-    await expect(options).toHaveCount(6);
+    // WS-17: the newest published space (v3) adds the non-selectable sound ribbon → 7 placements.
+    await expect(options).toHaveCount(7);
     const px = await pixels(page);
     expect(px.lit, "lit geometry in the editor canvas").toBeGreaterThan(0.05);
     const s = await state(page);
@@ -228,18 +229,18 @@ test.describe("3D builder", { tag: ["@spatial", "@builder", "@studio"] }, () => 
     await page.getByRole("listbox", { name: "Objects in the scene" }).focus();
     await page.keyboard.press("Control+d");
     s = await state(page);
-    expect(s.placements).toHaveLength(8);
+    expect(s.placements).toHaveLength(9);
     const copy = s.placements.find((p) => p.label === "Moon orb copy")!;
     expect(copy.p[0]!).toBeCloseTo(sphere.p[0]! + 0.8, 3);
     expect(s.selected).toBe(copy.id);
 
     await page.keyboard.press("Delete");
-    await expect.poll(async () => (await state(page)).placements.length).toBe(7);
+    await expect.poll(async () => (await state(page)).placements.length).toBe(8);
     await expect(page.getByTestId("inspector-empty")).toBeVisible();
     await page.getByRole("button", { name: "Undo" }).click();
-    await expect.poll(async () => (await state(page)).placements.length).toBe(8);
+    await expect.poll(async () => (await state(page)).placements.length).toBe(9);
     await page.keyboard.press("Control+z"); // undo duplicate
-    await expect.poll(async () => (await state(page)).placements.length).toBe(7);
+    await expect.poll(async () => (await state(page)).placements.length).toBe(8);
     await page.keyboard.press("Control+Shift+z"); // redo duplicate, same id
     await expect.poll(async () => (await state(page)).placements.some((p) => p.id === copy.id)).toBe(true);
   });

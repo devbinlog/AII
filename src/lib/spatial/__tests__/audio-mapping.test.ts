@@ -116,18 +116,24 @@ describe("schema v1 compatibility and published versions", () => {
 
   it("the repository serves the newest version; older versions stay as published", async () => {
     const before = JSON.stringify(SPATIAL_SCENE_FIXTURES);
+    const beforeV2 = JSON.stringify(SPATIAL_SCENE_SOUND_VERSIONS);
     const repo = createFixtureSpatialRepository(SPATIAL_PUBLISHED_SCENES, SPATIAL_ASSET_FIXTURES);
     const space = await repo.getPublishedScene(ARTIST, "immersive");
     const release = await repo.getPublishedScene(ARTIST, "release", MOCK_IDS.RELEASE_MOONWAVE);
     const profile = await repo.getPublishedScene(ARTIST, "embedded");
     const campaign = await repo.getPublishedScene(ARTIST, "campaign", "cmp_001");
-    expect(space!.scene.version).toBe(2);
+    // WS-17 published version 3 of the space (cinematic composition); it keeps v2's sound.
+    expect(space!.scene.version).toBe(3);
     expect(space!.scene.audio?.signal).toBe("spectrum");
     expect(release!.scene.audio?.signal).toBe("pulse");
     expect(profile!.scene.audio).toBeUndefined(); // scenes without sound are untouched
     expect(campaign!.scene.audio).toBeUndefined();
     expect(Object.isFrozen(space!.scene)).toBe(true);
     expect(JSON.stringify(SPATIAL_SCENE_FIXTURES)).toBe(before);
+    expect(JSON.stringify(SPATIAL_SCENE_SOUND_VERSIONS)).toBe(beforeV2);
+    // A repository listing only v1 + v2 still serves v2 exactly as before.
+    const upToV2 = createFixtureSpatialRepository([...SPATIAL_SCENE_FIXTURES, ...SPATIAL_SCENE_SOUND_VERSIONS], SPATIAL_ASSET_FIXTURES);
+    expect((await upToV2.getPublishedScene(ARTIST, "immersive"))!.scene.version).toBe(2);
     // An older repository listing only v1 still works exactly as before.
     const old = createFixtureSpatialRepository(SPATIAL_SCENE_FIXTURES, SPATIAL_ASSET_FIXTURES);
     expect((await old.getPublishedScene(ARTIST, "immersive"))!.scene.version).toBe(1);

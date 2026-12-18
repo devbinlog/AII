@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import type { ResolvedAction, ResolvedPlacement, ResolvedScene } from "@/lib/spatial/resolve";
 import type { AnimationTrigger, CameraCommand } from "./spatial-canvas";
 import { spatialKeys, spatialSession } from "./spatial-session";
+import { narrativeOrder } from "@/lib/spatial/narrative";
 
 const INTERNAL_HREF = /^\/(releases|campaigns|artists)\/[A-Za-z0-9_%-]+$/;
 
@@ -35,6 +36,12 @@ export interface SpatialController {
   reset: () => void;
   zoom: (direction: "in" | "out") => void;
   orbitBy: (dAzimuth: number, dPolar?: number) => void;
+  /** WS-17: clear the selection and return to the overview the focus started from. */
+  leave: () => void;
+  /** WS-17: select the next (1) / previous (−1) object in story order. */
+  step: (dir: 1 | -1) => void;
+  /** Selectable objects in story order. */
+  journey: ResolvedPlacement[];
   onKeyDown: (e: KeyboardEvent<HTMLElement>) => void;
 }
 
@@ -53,6 +60,8 @@ export function useSpatialController(
   const next = () => ++nonce.current;
 
   const byId = useMemo(() => new Map(scene.placements.map((p) => [p.placementId, p])), [scene]);
+  /** WS-17: the space read as a story — identity, releases, campaigns, then other objects. */
+  const journey = useMemo(() => narrativeOrder(scene.placements), [scene]);
   const key = spatialKeys.scene(scene);
 
   // WS-14: Back/Forward returns to the object the fan had selected (no actions re-run: no
@@ -135,24 +144,39 @@ export function useSpatialController(
   }, []);
   const zoom = useCallback((d: "in" | "out") => setCommand({ kind: "dolly", factor: d === "in" ? 0.8 : 1.25, nonce: next() }), []);
   const orbitBy = useCallback((dAzimuth: number, dPolar = 0) => setCommand({ kind: "orbit", dAzimuth, dPolar, nonce: next() }), []);
+  /** Clears the selection and flies back to the view the focus started from (if unchanged since). */
+  const leave = useCallback(() => {
+    select(null);
+    setCommand({ kind: "unfocus", nonce: next() });
+    setAnnouncement("Back to the overview");
+  }, [select]);
+  const step = useCallback(
+    (dir: 1 | -1) => {
+      if (journey.length === 0) return;
+      const at = selectedId ? journey.findIndex((p) => p.placementId === selectedId) : -1;
+      const nextIdx = at < 0 ? (dir === 1 ? 0 : journey.length - 1) : (at + dir + journey.length) % journey.length;
+      select(journey[nextIdx]!.placementId);
+    },
+    [journey, selectedId, select]
+  );
 
   const onKeyDown = useCallback(
     (e: KeyboardEvent<HTMLElement>) => {
       if (e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return;
-      const step = Math.PI / 12;
+      const angle = Math.PI / 12;
       const handled = (() => {
         switch (e.key) {
           case "ArrowLeft":
-            orbitBy(-step);
+            orbitBy(-angle);
             return true;
           case "ArrowRight":
-            orbitBy(step);
+            orbitBy(angle);
             return true;
           case "ArrowUp":
-            orbitBy(0, -step / 2);
+            orbitBy(0, -angle / 2);
             return true;
           case "ArrowDown":
-            orbitBy(0, step / 2);
+            orbitBy(0, angle / 2);
             return true;
           case "+":
           case "=":
@@ -169,7 +193,13 @@ export function useSpatialController(
             return true;
           case "Escape":
             if (selectedId === null) return false;
-            select(null);
+            leave();
+            return true;
+          case "]":
+            step(1);
+            return true;
+          case "[":
+            step(-1);
             return true;
           default:
             return false;
@@ -177,7 +207,7 @@ export function useSpatialController(
       })();
       if (handled) e.preventDefault();
     },
-    [orbitBy, zoom, reset, select, selectedId]
+    [orbitBy, zoom, reset, leave, step, selectedId]
   );
 
   return {
@@ -197,6 +227,10 @@ export function useSpatialController(
     reset,
     zoom,
     orbitBy,
+    leave,
+    step,
+    journey,
     onKeyDown,
   };
 }
+

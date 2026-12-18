@@ -116,6 +116,6 @@ describe("WS-17 published data", () => {
     const ribbon = v3.placements.at(-1)!;
     expect(ribbon).toMatchObject({ placementId: "plc_space_ribbon", assetId: SPATIAL_IDS.ASSET_RIBBON, interactionIds: [] });
     expect(ribbon.content).toBeUndefined();
-    expect(SPATIAL_PUBLISHED_SCENES.filter((s) => s.sceneId === SPATIAL_IDS.SCENE_SPACE).map((s) => s.version)).toEqual([1, 2, 3]);
+    expect(SPATIAL_PUBLISHED_SCENES.filter((s) => s.sceneId === SPATIAL_IDS.SCENE_SPACE).map((s) => s.version)).toEqual([1, 2, 3, 4]); // WS-18 published v4 on top; v3 above is unchanged
   });
 });

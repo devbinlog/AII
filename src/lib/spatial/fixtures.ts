@@ -26,6 +26,8 @@ export const SPATIAL_IDS = {
   ASSET_PEDESTAL: "ast3d_ff_pedestal",
   ASSET_PRISM: "ast3d_ff_prism",
   ASSET_RIBBON: "ast3d_ff_ribbon",
+  ASSET_RELEASE_SLEEVE: "ast3d_ff_release_sleeve",
+  ASSET_CAMPAIGN_GATE: "ast3d_ff_campaign_gate",
   SCENE_PROFILE: "scn3d_ff_profile",
   SCENE_SPACE: "scn3d_ff_space",
   SCENE_RELEASE_MOONWAVE: "scn3d_ff_rel_moonwave",
@@ -99,6 +101,28 @@ export const SPATIAL_ASSET_FIXTURES: Asset3D[] = [
     material: { color: "#efe9e1", emissive: "brand:primary", emissiveIntensity: 0.18, metalness: 0.35, roughness: 0.32 },
     bounds: { radius: 2.5 },
     metadata: { motif: "Make Your Sound Visible" },
+    version: 1,
+  },
+  {
+    // WS-18: album sleeve with its record drawn out (cover art drawn from the resolved colours).
+    assetId: SPATIAL_IDS.ASSET_RELEASE_SLEEVE,
+    artistId: ARTIST,
+    assetType: "release-object",
+    name: "Release Sleeve",
+    source: { kind: "procedural", generator: "release-sleeve", params: { arcs: 6, slide: 0.45 } },
+    material: { color: "#15151a", emissive: "brand:primary", emissiveIntensity: 0.5, metalness: 0.15, roughness: 0.5 },
+    bounds: { radius: 1.05 },
+    version: 1,
+  },
+  {
+    // WS-18: campaign gate with a lit path toward the viewer.
+    assetId: SPATIAL_IDS.ASSET_CAMPAIGN_GATE,
+    artistId: ARTIST,
+    assetType: "campaign-portal",
+    name: "Campaign Gate",
+    source: { kind: "procedural", generator: "campaign-gate", params: { steps: 5 } },
+    material: { color: "#0d0e12", emissive: "brand:accent", emissiveIntensity: 0.4, metalness: 0.7, roughness: 0.35 },
+    bounds: { radius: 1.25 },
     version: 1,
   },
 ];
@@ -533,4 +557,65 @@ function cinematicSpace(): Scene3D {
 export const SPATIAL_SCENE_CINEMATIC_VERSIONS: Scene3D[] = [cinematicSpace()];
 
 /** Every published scene version the mock repository serves (the newest per scene wins). */
-export const SPATIAL_PUBLISHED_SCENES: readonly Scene3D[] = [...SPATIAL_SCENE_FIXTURES, ...SPATIAL_SCENE_SOUND_VERSIONS, ...SPATIAL_SCENE_CINEMATIC_VERSIONS];
+// ── WS-18: version 4 of the space — dark cinematic stage ───────
+//
+// Same placement ids, content, interactions and sound mappings as version 3. What changes:
+// releases become sleeves with their record drawn out, the campaign becomes a gate with a
+// lit path, the hero group is larger and lit by key / rim / top lights with studio
+// reflections, the floor is a satin stage with contact shadows and the walls give way to fog.
+// Only the rim light follows the sound lighting mapping. Versions 1–3 are not modified.
+
+function stageSpace(): Scene3D {
+  const base = SPATIAL_SCENE_CINEMATIC_VERSIONS.find((s) => s.sceneId === SPATIAL_IDS.SCENE_SPACE)!;
+  const next = structuredClone(base);
+  next.version = base.version + 1;
+  next.environment = { background: "#05060a", fog: { near: 10, far: 26 }, floor: "stage", reflections: { intensity: 0.9, tint: "brand:primary" } };
+  next.camera = { ...next.camera, position: [0, 2.5, 8.4], target: [0, 1.55, -0.7], fov: 42, minDistance: 2.6, maxDistance: 18 };
+  next.lighting = {
+    ambient: 0.12,
+    lights: [
+      // Key: warm, high front-right — models the hero's form.
+      { kind: "spot", position: [4, 8, 6], color: "#fff1e2", intensity: 46 },
+      // Rim: the brand colour just behind the hero (a point light: spot lights in this runtime
+      // aim at the origin, so a rim spot washed the floor). The only light that follows the sound.
+      { kind: "point", position: [0, 3.4, -3.9], color: "brand:primary", intensity: 16, audioReactive: true },
+      // Top: a narrow pool on the hero group.
+      { kind: "spot", position: [0, 9, -1.2], color: "#ffffff", intensity: 34 },
+      // Fill: cool, low and weak from the left so shadows keep detail.
+      { kind: "point", position: [-6, 2.6, 4], color: "#6d86ff", intensity: 6 },
+      // Side washes so the releases read against the dark (no colour of their own).
+      { kind: "spot", position: [-5.5, 6, 3], color: "#d9dfff", intensity: 18 },
+      { kind: "spot", position: [5.5, 6, 3], color: "#ffe8d6", intensity: 18 },
+    ],
+  };
+  const at: Record<string, { position: [number, number, number]; rotation?: [number, number, number]; scale?: number; assetId?: string }> = {
+    plc_space_identity: { position: [0, 2.45, -1.6], scale: 1.2 },
+    plc_space_identity_base: { position: [0, 0, -1.6], scale: 1.12 },
+    // Grouped by kind: releases as a staggered pair on the left, the campaign gate on the
+    // right with its path toward the viewer, the prism set back on the right.
+    plc_space_release_1: { position: [-3.8, 2.55, -1.8], rotation: [0, 0.5, 0], scale: 1.2, assetId: SPATIAL_IDS.ASSET_RELEASE_SLEEVE },
+    plc_space_release_2: { position: [-2.7, 1.2, 1.3], rotation: [0, 0.6, 0], scale: 0.95, assetId: SPATIAL_IDS.ASSET_RELEASE_SLEEVE },
+    plc_space_campaign: { position: [2.8, 0, 1.4], rotation: [0, -0.55, 0], scale: 0.9, assetId: SPATIAL_IDS.ASSET_CAMPAIGN_GATE },
+    plc_space_prism: { position: [4.2, 3.3, -3.2], scale: 0.7 },
+    plc_space_ribbon: { position: [0, 2.45, -1.6], scale: 1.3 },
+  };
+  for (const p of next.placements) {
+    const a = at[p.placementId];
+    if (!a) continue;
+    p.position = a.position;
+    if (a.rotation) p.rotation = a.rotation;
+    if (a.scale !== undefined) p.scale = a.scale;
+    if (a.assetId) p.assetId = a.assetId;
+  }
+  return next;
+}
+
+export const SPATIAL_SCENE_STAGE_VERSIONS: Scene3D[] = [stageSpace()];
+
+/** Every published scene version the mock repository serves (the newest per scene wins). */
+export const SPATIAL_PUBLISHED_SCENES: readonly Scene3D[] = [
+  ...SPATIAL_SCENE_FIXTURES,
+  ...SPATIAL_SCENE_SOUND_VERSIONS,
+  ...SPATIAL_SCENE_CINEMATIC_VERSIONS,
+  ...SPATIAL_SCENE_STAGE_VERSIONS,
+];
